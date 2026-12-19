@@ -90,7 +90,8 @@
     }
 
     const cd = state.proMaxCooldownRemaining || 0;
-    pmSub.textContent = state.proMaxActive ? 'Ativo!' : (cd > 0 ? `Recarrega em ${cd}s` : 'Sirene + GIFs');
+    pmSub.textContent = state.proMaxActive ? 'Ativo!' : (cd > 0 ? `Recarrega em ${cd}s` : '');
+    pmSub.style.display = pmSub.textContent ? '' : 'none';
 
     if (state.pauseActive && state.pauseEndsAt) {
       pauseNote.style.display = 'inline-block';

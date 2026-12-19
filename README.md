@@ -1,9 +1,9 @@
 # Reels Live App
 
 Sistema sem **nome**, sem **sala**, sem **usuários** e sem servidor pago:
-- **Host:** apenas a extensão `extension-host/` (carregada no PC do host).
-- **Espectadores:** apenas o app web no GitHub Pages.
-- **GitHub Pages:** hospeda o app do espectador e os dados (GIFs em `docs/assets/`).
+- **Host:** extensão `extension-host/` (carregada no PC do host).
+- **Espectadores:** extensão `extension-viewer/` (carregada no PC de cada espectador) **ou** o app web no GitHub Pages.
+- **GitHub Pages:** hospeda o app web do espectador e os dados (GIFs em `docs/assets/`).
 
 ## 1. Extensão do HOST (`extension-host/`)
 Instale **apenas no PC do host**:
@@ -11,7 +11,7 @@ Instale **apenas no PC do host**:
 2. Ative **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação** → selecione a pasta `extension-host/`.
 4. Clique no ícone da extensão e aperte **`▶ Começar Reels`**:
-   - Os botões pequenos e translúcidos aparecem **na direita da tela** dos espectadores (app web) e **também na tela do host**.
+   - Os botões pequenos e translúcidos aparecem **como overlay na direita da tela** dos espectadores (extensão ou app web) e **também na tela do host**.
    - O host tem os **mesmos botões** dos espectadores: **Skip**, **PRO MAX**, **Pausa** e link do **Reel**.
    - Ao clicar em **`■ Encerrar Reels`**, os botões somem imediatamente.
    - **Detecção automática da aba:** identifica a aba do Instagram com o Reel pelo link, sem precisar apertar F5. Abas que já estavam abertas quando a extensão foi carregada/recarregada recebem o script automaticamente.
@@ -20,7 +20,16 @@ Instale **apenas no PC do host**:
    - **Solicitar pausa:** os pedidos com **razão** e **tempo** chegam **somente ao host**; ao aprovar, abre a tela dividida **`PAUSA NOS REELS!!!`** + `"Let's twist again"` (`q1X43lcU7Ck`).
    - Depois de atualizar os arquivos da extensão, clique em **Recarregar** em `brave://extensions` (não precisa dar F5 nas abas abertas).
 
-## 2. App Web do Espectador (`docs/`)
+## 2. Extensão do ESPECTADOR (`extension-viewer/`)
+Instale no PC de cada espectador:
+1. Abra `brave://extensions` ou `chrome://extensions`.
+2. Ative **Modo do desenvolvedor**.
+3. Clique em **Carregar sem compactação** → selecione a pasta `extension-viewer/`.
+4. Quando o host clicar em **Começar Reels**, os botões translúcidos (**Skip**, **PRO MAX**, **Pausa**, **Reel**) aparecem **automaticamente como overlay na direita de qualquer aba** (Instagram, navegador etc.), sem precisar abrir o app web nem dar F5 — inclusive em abas que já estavam abertas quando a extensão foi carregada/recarregada.
+5. Ao clicar em **Encerrar Reels** no host, os botões somem sozinhos.
+
+## 3. App Web do Espectador (`docs/`)
 - **Link:** https://luccadmb.github.io/reels-live-app/
-- Sem nome, sem sala, sem cadastro de usuário: mostra apenas *"Aguardando o host…"* até o host clicar em **Começar Reels**, quando os botões translúcidos aparecem no lado direito da tela.
+- Alternativa sem instalar extensão: mostra apenas *"Aguardando o host…"* até o host clicar em **Começar Reels**, quando os botões translúcidos aparecem no lado direito da tela.
+- Sem nome, sem sala, sem cadastro de usuário.
 - Os arquivos ficam em `docs/` e são publicados automaticamente no GitHub Pages pelo workflow `.github/workflows/deploy-pages.yml`.

@@ -120,14 +120,30 @@ async function sendOverlayStateToTab(tabId, state) {
   }
 }
 
+let pendingOverlayState = null;
+let overlayBroadcastRunning = false;
+
 async function broadcastOverlayToActiveTabs(state) {
+  // Coalesce rapid updates so the newest state is always the last one applied,
+  // even while scripts are being auto-injected into tabs open before install.
+  pendingOverlayState = state;
+  if (overlayBroadcastRunning) return;
+  overlayBroadcastRunning = true;
   try {
-    const tabs = await chrome.tabs.query({});
-    for (const tab of tabs) {
-      if (!tab.id || !isInjectableUrl(tab.url)) continue;
-      await sendOverlayStateToTab(tab.id, state);
+    while (pendingOverlayState) {
+      const st = pendingOverlayState;
+      pendingOverlayState = null;
+      const tabs = await chrome.tabs.query({});
+      for (const tab of tabs) {
+        if (!tab.id || !isInjectableUrl(tab.url)) continue;
+        await sendOverlayStateToTab(tab.id, st);
+        if (pendingOverlayState) break;
+      }
     }
-  } catch {}
+  } catch {
+  } finally {
+    overlayBroadcastRunning = false;
+  }
 }
 
 let lastReelTabId = null;

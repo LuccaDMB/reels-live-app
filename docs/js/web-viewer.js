@@ -22,6 +22,7 @@
   const pausePop = el('pausePop');
   const pauseReason = el('pauseReason');
   const sendPauseBtn = el('sendPauseBtn');
+  const cancelPauseBtn = el('cancelPauseBtn');
   const toastEl = el('toast');
 
   let peer = null;
@@ -55,7 +56,7 @@
     if (!streaming) {
       pausePop.classList.remove('open');
       statusTitle.textContent = 'Aguardando o host…';
-      statusSub.innerHTML = 'Os botões aparecerão no lado direito assim que o host clicar em <strong>Começar Reels</strong>.';
+      statusSub.innerHTML = 'Os botões aparecerão aqui assim que o host clicar em <strong>Começar Reels</strong>.';
       reelPill.style.display = 'none';
       pauseNote.style.display = 'none';
       return;
@@ -63,7 +64,7 @@
 
     const viewers = state.viewerCount || 0;
     statusTitle.textContent = 'Reels ao vivo';
-    statusSub.textContent = viewers === 1 ? '1 assistindo • botões ativos na direita' : `${viewers} assistindo • botões ativos na direita`;
+    statusSub.textContent = viewers === 1 ? '1 assistindo • botões ativos' : `${viewers} assistindo • botões ativos`;
 
     if (state.currentReel?.url) {
       reelPill.href = state.currentReel.url;
@@ -80,7 +81,7 @@
 
     const votes = state.skipVotes || 0;
     const th = Math.max(1, state.skipThreshold || 1);
-    skipSub.textContent = `${votes}/${th}`;
+    skipSub.textContent = `${votes}/${th} votos`;
     skipBtn.classList.toggle('voted', !!state.mySkipVote);
 
     if (state.lastSkipSeq && state.lastSkipSeq > lastSkipSeq) {
@@ -89,7 +90,7 @@
     }
 
     const cd = state.proMaxCooldownRemaining || 0;
-    pmSub.textContent = state.proMaxActive ? '!' : (cd > 0 ? `${cd}s` : 'PRO');
+    pmSub.textContent = state.proMaxActive ? 'Ativo!' : (cd > 0 ? `Recarrega em ${cd}s` : 'Sirene + GIFs');
 
     if (state.pauseActive && state.pauseEndsAt) {
       pauseNote.style.display = 'inline-block';
@@ -155,6 +156,14 @@
       c.classList.add('active');
       selectedSec = parseInt(c.dataset.s, 10) || 60;
     });
+  });
+
+  cancelPauseBtn.addEventListener('click', () => pausePop.classList.remove('open'));
+  pausePop.addEventListener('click', (e) => {
+    if (e.target === pausePop) pausePop.classList.remove('open');
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') pausePop.classList.remove('open');
   });
 
   sendPauseBtn.addEventListener('click', () => {

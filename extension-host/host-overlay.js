@@ -275,12 +275,7 @@
           <div class="p-ribbon"><span>Seleção</span><span>Imagem</span><span>Ferramentas</span><span>Pincéis</span><span>Formas</span><span>Cores</span><span>Copilot</span><span>Camadas</span></div>
           <div class="p-font"><span class="chip-f">Candara ▾</span><span class="chip-f">65 ▾</span><span class="chip-f" style="font-weight:800;background:#474747;">N</span><span class="chip-f">I</span><span class="chip-f">S</span><span class="chip-f">Preenchimento de fundo</span></div>
           <div class="p-work">
-            <div class="canvas">
-              <span class="h tl"></span><span class="h tm"></span><span class="h tr"></span>
-              <span class="h ml"></span><span class="h mr"></span>
-              <span class="h bl"></span><span class="h bm"></span><span class="h br"></span>
-              <div class="canvas-txt">PAUSA NOS REELS!!!</div>
-            </div>
+            <img class="canvas-img" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkU5IAAAAA3NCSVQICAjb4U/gAAAAGElEQVQ4TWNgoEMAAODJQMA2Tj78AAAAABJRU5ErkJggg==" alt="Print pause" style="width:100%;height:100%;object-fit:contain;display:block">
           </div>
         </div>
         <button class="close-btn" id="psClose">Encerrar Pausa</button>

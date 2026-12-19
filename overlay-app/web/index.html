@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reels Live Overlay</title>
+  <style>
+/*__CSS__*/
+  </style>
+</head>
+<body>
+  <div class="wrap" id="wrap">
+    <div class="grip" id="grip" title="Arraste para mover">
+      <span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <button class="btn skip" id="bSkip" type="button" title="Skipar Reels (metade precisa votar)">
+      <span>⏭</span><span class="sub" id="skipSub">0/1</span>
+    </button>
+    <button class="btn pmbtn" id="bPm" type="button" title="PRO MAX (sirene atômica + GIFs)">
+      <span>🚨</span><span class="sub" id="pmSub">PRO</span>
+    </button>
+    <button class="btn pause" id="bPause" type="button" title="Solicitar pausa (só host vê a razão)">
+      <span>⏸</span><span class="sub">PAUSA</span>
+    </button>
+    <button class="btn reel" id="bReel" type="button" title="Clique: abrir no navegador • Clique direito: copiar link" style="display:none;">
+      <span>🔗</span><span class="sub">REEL</span>
+    </button>
+
+    <div class="panel" id="pPanel">
+      <div class="p-title">Solicitar pausa (só host)</div>
+      <textarea id="pReason" maxlength="280" placeholder="Motivo da pausa (opcional)…"></textarea>
+      <div class="chips">
+        <button type="button" class="chip" data-s="30">30s</button>
+        <button type="button" class="chip active" data-s="60">1m</button>
+        <button type="button" class="chip" data-s="120">2m</button>
+        <button type="button" class="chip" data-s="300">5m</button>
+      </div>
+      <button type="button" class="send" id="pSend">Enviar ao host</button>
+    </div>
+    <div class="toast" id="toast"></div>
+  </div>
+  <script>/*__BOOT__*/</script>
+  <script>/*__PEERJS__*/</script>
+  <script>/*__JS__*/</script>
+</body>
+</html>

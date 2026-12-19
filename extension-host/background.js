@@ -219,7 +219,9 @@ async function skipOnInstagramTab() {
 
     const tabs = await chrome.tabs.query({ url: 'https://www.instagram.com/*' });
     if (!tabs.length) return;
-    const target = tabs.find((t) => t.active) || tabs.find((t) => (t.url || '').includes('/reel')) || tabs[0];
+    const target = tabs.find((t) => t.active)
+      || tabs.find((t) => (t.url || '').includes('/reel') || /instagram\.com\/(?:[^/]+\/)?p\//i.test(t.url || ''))
+      || tabs[0];
     if (target?.id) await requestSkipInTab(target.id);
   } catch {}
 }

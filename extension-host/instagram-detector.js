@@ -2,34 +2,59 @@
   if (window.__reelsInstagramDetectorLoaded) return;
   window.__reelsInstagramDetectorLoaded = true;
 
-  const REEL_REGEX = /instagram\.com\/(?:([A-Za-z0-9._-]+)\/)?reels?\/([A-Za-z0-9_-]{5,30})/i;
+  // Accepts /reel/<code>/, /reels/<code>/, /tv/<code>/ and /p/<code>/ (with or without the author prefix).
+  const REEL_REGEX = /instagram\.com\/(?:([A-Za-z0-9._-]+)\/)?(p|reels?|tv)\/([A-Za-z0-9_-]{5,30})/i;
+  const POST_REGEX = /instagram\.com\/(?:[A-Za-z0-9._-]+\/)?p\//i;
   let lastKey = '';
 
   function findActiveReel() {
     const match = location.href.match(REEL_REGEX);
     if (!match) return null;
-    const code = match[2];
+    const kind = match[2].toLowerCase();
+    const code = match[3];
     let author = '';
-    if (match[1] && !['p', 'reel', 'reels', 'stories', 'explore'].includes(match[1].toLowerCase())) {
+    if (match[1] && !['p', 'reel', 'reels', 'tv', 'stories', 'explore'].includes(match[1].toLowerCase())) {
       author = match[1];
     }
+    const urlKind = kind === 'p' || kind === 'tv' ? kind : 'reel';
     return {
       code,
       author,
-      url: `https://www.instagram.com/reel/${code}/`
+      kind,
+      url: `https://www.instagram.com/${urlKind}/${code}/`
     };
   }
 
   function report(force = false) {
     const info = findActiveReel();
     if (!info) return;
-    const key = `${info.code}|${info.author}`;
+    const key = `${info.code}|${info.author}|${info.kind}`;
     if (!force && key === lastKey) return;
     lastKey = key;
     chrome.runtime.sendMessage({ type: 'REEL_DETECTED', payload: info }).catch(() => {});
   }
 
+  function simulateEscape() {
+    const init = { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true };
+    for (const type of ['keydown', 'keyup']) {
+      const ev = new KeyboardEvent(type, init);
+      try {
+        Object.defineProperty(ev, 'keyCode', { get: () => 27 });
+        Object.defineProperty(ev, 'which', { get: () => 27 });
+      } catch {}
+      const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+      target.dispatchEvent(ev);
+    }
+  }
+
   function skipToNext() {
+    // /p/ posts advance with ESC (closes the post view / moves to the next one).
+    if (POST_REGEX.test(location.href)) {
+      simulateEscape();
+      setTimeout(() => report(true), 700);
+      return;
+    }
+
     const buttons = Array.from(document.querySelectorAll('button, [role="button"]'));
     const nextBtn = buttons.find((b) => {
       const label = (b.getAttribute('aria-label') || b.innerText || '').toLowerCase();

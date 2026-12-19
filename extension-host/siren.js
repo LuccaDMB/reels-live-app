@@ -1,6 +1,11 @@
 (() => {
+  const ALARM_SRC = 'assets/promax-alarm.m4a';
+
   let audioCtx = null;
   let activeNodes = [];
+  let alarmEl = null;
+  let fadeTimeout = null;
+  let fadeInterval = null;
   let stopTimer = null;
 
   function ensureContext() {
@@ -20,6 +25,21 @@
       clearTimeout(stopTimer);
       stopTimer = null;
     }
+    if (fadeTimeout) {
+      clearTimeout(fadeTimeout);
+      fadeTimeout = null;
+    }
+    if (fadeInterval) {
+      clearInterval(fadeInterval);
+      fadeInterval = null;
+    }
+    if (alarmEl) {
+      try {
+        alarmEl.pause();
+        alarmEl.currentTime = 0;
+        alarmEl.volume = 1;
+      } catch {}
+    }
     const ctx = audioCtx;
     const now = ctx ? ctx.currentTime : 0;
     for (const item of activeNodes) {
@@ -34,7 +54,66 @@
     activeNodes = [];
   }
 
+  // PRO MAX alarm: "Nuclear Alarm Siren" (bundled audio so the offscreen
+  // document can play it immediately, with no YouTube autoplay blocking).
   function playAtomicSiren(durationSeconds = 10) {
+    stopSiren();
+    const total = Math.max(2, durationSeconds);
+
+    try {
+      if (!alarmEl) {
+        const src = chrome.runtime?.getURL ? chrome.runtime.getURL(ALARM_SRC) : ALARM_SRC;
+        alarmEl = new Audio(src);
+        alarmEl.preload = 'auto';
+      }
+      alarmEl.currentTime = 0;
+      alarmEl.volume = 1;
+      const playPromise = alarmEl.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          try {
+            if (alarmEl) {
+              alarmEl.pause();
+              alarmEl.currentTime = 0;
+            }
+          } catch {}
+          playSynthSiren(total);
+        });
+      }
+
+      fadeTimeout = setTimeout(() => {
+        fadeTimeout = null;
+        let step = 0;
+        const steps = 14;
+        fadeInterval = setInterval(() => {
+          step++;
+          if (alarmEl) alarmEl.volume = Math.max(0, 1 - step / steps);
+          if (step >= steps) {
+            clearInterval(fadeInterval);
+            fadeInterval = null;
+          }
+        }, 50);
+      }, Math.max(0, total * 1000 - 1400));
+
+      stopTimer = setTimeout(() => {
+        stopTimer = null;
+        try {
+          if (alarmEl) {
+            alarmEl.pause();
+            alarmEl.currentTime = 0;
+            alarmEl.volume = 1;
+          }
+        } catch {}
+      }, total * 1000);
+      return true;
+    } catch {
+      playSynthSiren(total);
+      return true;
+    }
+  }
+
+  // Fallback synthesized air-raid siren if the bundled audio cannot play.
+  function playSynthSiren(durationSeconds = 10) {
     stopSiren();
     const ctx = ensureContext();
     if (!ctx) return false;

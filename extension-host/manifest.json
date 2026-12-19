@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Reels Live — HOST",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Extensão do HOST: inicia/encerra os botões na tela dos espectadores e do host, detecta Reels do Instagram, recebe pedidos de pausa e dispara PRO MAX / PAUSA NOS REELS.",
   "permissions": ["tabs", "storage", "offscreen", "alarms", "scripting"],
   "host_permissions": [

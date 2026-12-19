@@ -16,8 +16,8 @@ Instale **apenas no PC do host**:
    - Ao clicar em **`■ Encerrar Reels`**, os botões somem imediatamente.
    - **Detecção automática da aba:** identifica a aba do Instagram com o Reel pelo link, sem precisar apertar F5. Abas que já estavam abertas quando a extensão foi carregada/recarregada recebem o script automaticamente.
    - **Skip:** pula o Reel quando **metade de quem está assistindo** vota. O host conta como **1 participante igual aos espectadores** (o voto de Skip dele vale tanto quanto o de qualquer outro).
-   - **PRO MAX:** toca a **sirene atômica** e exibe os GIFs `GEM ALARM` e `GEM ALERT` na tela do host (os GIFs vão embutidos na extensão e são entregues como `data:` URL, então funcionam no Instagram sem bloqueio de CSP).
-   - **Solicitar pausa:** os pedidos com **razão** e **tempo** chegam **somente ao host**; ao aprovar, abre a tela dividida **`PAUSA NOS REELS!!!`** + `"Let's twist again"` (`q1X43lcU7Ck`).
+   - **PRO MAX:** toca o alarme **Nuclear Alarm Siren** (`https://www.youtube.com/watch?v=T2qwIWIrztQ`, áudio embutido em `extension-host/assets/promax-alarm.m4a`) e exibe os GIFs `GEM ALARM` e `GEM ALERT` na tela do host (os GIFs vão embutidos na extensão e são entregues como `data:` URL, então funcionam no Instagram sem bloqueio de CSP).
+   - **Solicitar pausa:** os pedidos com **razão** e **tempo** chegam **somente ao host**; ao aprovar (ou pausar pelo botão), abre uma **nova aba no YouTube** com `"Let's Twist Again"` — Chubby Checker (`q1X43lcU7Ck`, com som) e mostra a imagem do Paint **`PAUSA NOS REELS!!!`** fixa no **lado direito** da tela. Ao encerrar a pausa (ou acabar o tempo), a aba do YouTube é fechada.
    - Depois de atualizar os arquivos da extensão, clique em **Recarregar** em `brave://extensions` (não precisa dar F5 nas abas abertas).
 
 ## 2. Extensão do ESPECTADOR (`extension-viewer/`)

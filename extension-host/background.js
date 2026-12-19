@@ -148,6 +148,46 @@ async function broadcastOverlayToActiveTabs(state) {
 
 let lastReelTabId = null;
 
+// Pause opens the real YouTube page in a new tab so the song plays with sound
+// (embedded iframes inside the extension overlay were blocked from autoplaying).
+const PAUSE_YT_URL = 'https://www.youtube.com/watch?v=q1X43lcU7Ck&autoplay=1';
+let pauseYouTubeTabId = null;
+let wasPauseActive = false;
+
+async function openPauseYouTubeTab() {
+  try {
+    if (pauseYouTubeTabId != null) {
+      const existing = await chrome.tabs.get(pauseYouTubeTabId).catch(() => null);
+      if (existing?.id) {
+        await chrome.tabs.update(existing.id, { active: true }).catch(() => {});
+        return;
+      }
+      pauseYouTubeTabId = null;
+    }
+    const tab = await chrome.tabs.create({ url: PAUSE_YT_URL, active: true });
+    pauseYouTubeTabId = tab?.id ?? null;
+  } catch {}
+}
+
+async function closePauseYouTubeTab() {
+  if (pauseYouTubeTabId == null) return;
+  const id = pauseYouTubeTabId;
+  pauseYouTubeTabId = null;
+  try {
+    const tab = await chrome.tabs.get(id);
+    if (tab?.url && /youtube\.com\/watch/i.test(tab.url)) {
+      await chrome.tabs.remove(id);
+    }
+  } catch {}
+}
+
+function syncPauseTabWithState(state) {
+  const active = !!state?.pauseActive;
+  if (active && !wasPauseActive) openPauseYouTubeTab();
+  else if (!active && wasPauseActive) closePauseYouTubeTab();
+  wasPauseActive = active;
+}
+
 async function requestSkipInTab(tabId) {
   try {
     await chrome.tabs.sendMessage(tabId, { type: 'SKIP_REEL' });
@@ -189,6 +229,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     latestState = msg.state;
     updateBadge(latestState);
     chrome.storage.local.set({ hostState: latestState });
+    syncPauseTabWithState(latestState);
     broadcastOverlayToActiveTabs(latestState);
     return;
   }
@@ -242,6 +283,7 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (tabId === lastReelTabId) lastReelTabId = null;
+  if (tabId === pauseYouTubeTabId) pauseYouTubeTabId = null;
 });
 chrome.alarms.create('host-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(() => ensureOffscreen());

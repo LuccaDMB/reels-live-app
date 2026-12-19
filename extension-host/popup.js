@@ -4,6 +4,7 @@ const connPill = el('connPill');
 const toggleStreamBtn = el('toggleStreamBtn');
 const streamHint = el('streamHint');
 const viewerPill = el('viewerPill');
+const viewersList = el('viewersList');
 const reelText = el('reelText');
 const skipPill = el('skipPill');
 const skipBar = el('skipBar');
@@ -52,7 +53,16 @@ function render(st) {
     streamHint.textContent = 'Os botões ficam ocultos para os espectadores até você iniciar.';
   }
 
-  viewerPill.textContent = `${st.viewerCount || 1} na sala`;
+  const remote = st.remoteViewerCount ?? Math.max(0, (st.viewerCount || 1) - 1);
+  viewerPill.textContent = `${remote} assistindo`;
+  const viewers = Array.isArray(st.viewers) ? st.viewers : [];
+  viewersList.innerHTML = viewers.length
+    ? viewers.map((v) => {
+        const kind = v.client === 'extension' ? 'extensão' : (v.client === 'web' ? 'web' : 'app');
+        const plat = [v.browser, v.platform].filter(Boolean).join('/');
+        return `• ${kind}${plat ? ` (${esc(plat)})` : ''} • ${esc(v.id)}`;
+      }).join('<br>')
+    : 'Nenhum espectador conectado.';
   reelText.textContent = st.currentReel
     ? `${st.currentReel.author ? '@' + st.currentReel.author + ' • ' : ''}${st.currentReel.url}`
     : 'Abra um Reel no Instagram…';

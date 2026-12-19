@@ -16,9 +16,19 @@
     }).catch(() => {});
   }
 
+  function browserTag() {
+    const ua = navigator.userAgent || '';
+    if (/OPR\//.test(ua)) return 'Opera';
+    if (/Edg\//.test(ua)) return 'Edge';
+    if (/Chrome\//.test(ua)) return 'Chrome';
+    if (/Firefox\//.test(ua)) return 'Firefox';
+    if (/Safari\//.test(ua)) return 'Safari';
+    return '';
+  }
+
   function sendToHost(payload) {
     if (conn && conn.open) {
-      conn.send({ ...payload, viewerId });
+      conn.send({ ...payload, viewerId, client: 'extension', platform: navigator.platform || '', browser: browserTag() });
       return true;
     }
     return false;

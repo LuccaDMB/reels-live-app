@@ -41,6 +41,23 @@
     return ids;
   }
 
+  function getActiveViewerDetails() {
+    const out = [];
+    const seenIds = new Set();
+    for (const [peerId, entry] of connections) {
+      if (!isAlive(peerId, entry) || !entry.viewerId || entry.viewerId === '__overlay_display__') continue;
+      if (seenIds.has(entry.viewerId)) continue;
+      seenIds.add(entry.viewerId);
+      out.push({
+        id: entry.viewerId.slice(0, 6),
+        client: entry.client || '?',
+        platform: entry.platform || '',
+        browser: entry.browser || ''
+      });
+    }
+    return out;
+  }
+
   function removeConnection(peerId, expectedConn = null) {
     const entry = connections.get(peerId);
     if (!entry) {
@@ -74,8 +91,10 @@
     return {
       peerOnline,
       isStreaming,
-      viewerCount: totalCount,
+      viewerCount: viewers.size,
+      participantCount: totalCount,
       remoteViewerCount: viewers.size,
+      viewers: getActiveViewerDetails(),
       currentReel,
       skipVotes: skipVotes.size,
       skipThreshold: getThreshold(totalCount),
@@ -113,7 +132,7 @@
         payload: {
           isStreaming,
           currentReel,
-          viewerCount: totalCount,
+          viewerCount: viewers.size,
           skipVotes: skipVotes.size,
           skipThreshold: threshold,
           mySkipVote: skipVotes.has(entry.viewerId),
@@ -182,7 +201,14 @@
       return;
     }
     const viewerId = String(data.viewerId || conn.peer).slice(0, 24);
-    connections.set(conn.peer, { conn, viewerId });
+    const prev = connections.get(conn.peer);
+    connections.set(conn.peer, {
+      conn,
+      viewerId,
+      client: data.client || prev?.client || '',
+      platform: data.platform || prev?.platform || '',
+      browser: data.browser || prev?.browser || ''
+    });
 
     if (data.type === 'hello') {
       syncAll();

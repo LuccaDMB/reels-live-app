@@ -78,10 +78,10 @@
         <button class="btn skip" id="bSkip" title="Skipar Reels (metade precisa votar)">
           <span>⏭</span><span class="sub" id="skipSub">0/1</span>
         </button>
-        <button class="btn promax" id="bPm" title="PRO MAX (sirene atômica + GIFs)">
+        <button class="btn promax" id="bPm" title="PRO MAX">
           <span>🚨</span><span class="sub">PRO</span>
         </button>
-        <button class="btn pause" id="bPause" title="Solicitar pausa (só host vê a razão)">
+        <button class="btn pause" id="bPause" title="Solicitar pausa">
           <span>⏸</span><span class="sub">PAUSA</span>
         </button>
         <a class="btn" id="bReel" title="Abrir Reel atual" target="_blank" rel="noopener noreferrer" style="display:none; text-decoration:none;">

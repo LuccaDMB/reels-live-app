@@ -232,7 +232,7 @@
         <button class="d-btn skip" id="hSkip" title="Votar para Skipar (seu voto vale igual ao dos outros)">
           <span>⏭</span><span class="d-sub" id="hSkipSub">0/1</span>
         </button>
-        <button class="d-btn pmbtn" id="hPm" title="PRO MAX (sirene atômica + GIFs)">
+        <button class="d-btn pmbtn" id="hPm" title="PRO MAX">
           <span>🚨</span><span class="d-sub" id="hPmSub">PRO</span>
         </button>
         <button class="d-btn pause" id="hPause" title="Pausa / Pedidos pendentes">

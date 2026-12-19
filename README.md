@@ -1,34 +1,26 @@
 # Reels Live App
 
-Sistema sem **nome**, sem **sala da live** e sem servidor pago — tudo funciona direto por **duas extensões separadas** + o **App Web do Espectador** no GitHub Pages!
+Sistema sem **nome**, sem **sala**, sem **usuários** e sem servidor pago:
+- **Host:** apenas a extensão `extension-host/` (carregada no PC do host).
+- **Espectadores:** apenas o app web no GitHub Pages.
+- **GitHub Pages:** hospeda o app do espectador e os dados (GIFs em `docs/assets/`).
 
 ## 1. Extensão do HOST (`extension-host/`)
-Instale **apenas no seu PC**:
+Instale **apenas no PC do host**:
 1. Abra `brave://extensions` ou `chrome://extensions`.
 2. Ative **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação** → selecione a pasta `extension-host/`.
 4. Clique no ícone da extensão e aperte **`▶ Começar Reels`**:
-   - Os botões pequenos e translúcidos aparecem **na direita da tela** de todos que têm a extensão ou o app web aberto — **inclusive na tela do próprio host** (mesmos botões dos espectadores: Skip, PRO MAX, Pausa e link do Reel).
-   - Quando você clicar em **`■ Encerrar Reels`**, os botões somem imediatamente.
-   - Detecta automaticamente o link do **Instagram Reels** aberto e pula sozinho quando metade de quem está assistindo votar **Skip**. O host conta como **1 participante igual aos espectadores**: o voto de Skip dele vale tanto quanto o de qualquer outro.
-   - Recebe **Pedidos de Pausa** com justificativa e tempo **somente para você**; ao aprovar, abre a tela dividida **`PAUSA NOS REELS!!!`** + `"Let's twist again"` (`q1X43lcU7Ck`) fiel ao print.
-   - **PRO MAX**: toca a **sirene atômica** e exibe os GIFs `GEM ALARM` e `GEM ALERT` na sua tela (os GIFs vão embutidos na extensão, então funcionam no Instagram sem serem bloqueados pelo CSP).
-   - Depois de atualizar os arquivos da extensão, clique em **Recarregar** em `brave://extensions` e atualize (F5) a aba do Instagram.
+   - Os botões pequenos e translúcidos aparecem **na direita da tela** dos espectadores (app web) e **também na tela do host**.
+   - O host tem os **mesmos botões** dos espectadores: **Skip**, **PRO MAX**, **Pausa** e link do **Reel**.
+   - Ao clicar em **`■ Encerrar Reels`**, os botões somem imediatamente.
+   - **Detecção automática da aba:** identifica a aba do Instagram com o Reel pelo link, sem precisar apertar F5. Abas que já estavam abertas quando a extensão foi carregada/recarregada recebem o script automaticamente.
+   - **Skip:** pula o Reel quando **metade de quem está assistindo** vota. O host conta como **1 participante igual aos espectadores** (o voto de Skip dele vale tanto quanto o de qualquer outro).
+   - **PRO MAX:** toca a **sirene atômica** e exibe os GIFs `GEM ALARM` e `GEM ALERT` na tela do host (os GIFs vão embutidos na extensão e são entregues como `data:` URL, então funcionam no Instagram sem bloqueio de CSP).
+   - **Solicitar pausa:** os pedidos com **razão** e **tempo** chegam **somente ao host**; ao aprovar, abre a tela dividida **`PAUSA NOS REELS!!!`** + `"Let's twist again"` (`q1X43lcU7Ck`).
+   - Depois de atualizar os arquivos da extensão, clique em **Recarregar** em `brave://extensions` (não precisa dar F5 nas abas abertas).
 
-## 2. Extensão do ESPECTADOR (`extension-viewer/`)
-Envie a pasta `extension-viewer/` para quem está assistindo no PC:
-1. Abra `brave://extensions` ou `chrome://extensions` → **Modo do desenvolvedor** → **Carregar sem compactação** → `extension-viewer/`.
-2. **Zero configuração:** não pede nome nem sala.
-3. Os botões translúcidos pequenos (`Skip`, `PRO MAX`, `Pausa` e link do `Reel`) ficam **invisíveis** e só aparecem no lado direito quando o host estiver com **Começar Reels** ativo!
-
-## 3. App Web do Espectador (celular ou PC sem extensão)
+## 2. App Web do Espectador (`docs/`)
 - **Link:** https://luccadmb.github.io/reels-live-app/
-- Mesma regra: sem nome, sem sala — mostra apenas *"Aguardando o host…"* até você clicar em **Começar Reels**, quando os botões translúcidos aparecem no lado direito da tela.
-
-## 4. Overlay opcional (OBS Browser Source)
-- **Link:** https://luccadmb.github.io/reels-live-app/overlay.html?obs=1
-- Conecta silenciosamente à extensão do host (não conta como espectador).
-
----
-
-*A pasta também mantém a versão local opcional em `.NET 10` (`Program.cs` + `wwwroot/` + `iniciar.bat`) caso você queira usar o launcher nativo do MS Paint + navegador no Windows.*
+- Sem nome, sem sala, sem cadastro de usuário: mostra apenas *"Aguardando o host…"* até o host clicar em **Começar Reels**, quando os botões translúcidos aparecem no lado direito da tela.
+- Os arquivos ficam em `docs/` e são publicados automaticamente no GitHub Pages pelo workflow `.github/workflows/deploy-pages.yml`.

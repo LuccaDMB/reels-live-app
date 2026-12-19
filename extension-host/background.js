@@ -85,28 +85,90 @@ function updateBadge(state) {
   }
 }
 
+function isInjectableUrl(url) {
+  return !!url && (/^https?:\/\//i.test(url) || url.startsWith('file://'));
+}
+
+function isInstagramUrl(url) {
+  return !!url && /^https:\/\/(www\.)?instagram\.com\//i.test(url);
+}
+
+async function injectOverlayIntoExistingTabs() {
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      if (!tab.id || !isInjectableUrl(tab.url)) continue;
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['host-overlay.js'] });
+        if (isInstagramUrl(tab.url)) {
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['instagram-detector.js'] });
+        }
+      } catch {}
+    }
+  } catch {}
+}
+
+async function sendOverlayStateToTab(tabId, state) {
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: 'HOST_OVERLAY_STATE', state });
+  } catch {
+    // Tab was open before the extension loaded/reloaded: inject automatically, no F5 needed.
+    try {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['host-overlay.js'] });
+      await chrome.tabs.sendMessage(tabId, { type: 'HOST_OVERLAY_STATE', state });
+    } catch {}
+  }
+}
+
 async function broadcastOverlayToActiveTabs(state) {
   try {
     const tabs = await chrome.tabs.query({});
     for (const tab of tabs) {
-      if (!tab.id || !tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('brave://') || tab.url.startsWith('edge://')) continue;
-      chrome.tabs.sendMessage(tab.id, { type: 'HOST_OVERLAY_STATE', state }).catch(() => {});
+      if (!tab.id || !isInjectableUrl(tab.url)) continue;
+      await sendOverlayStateToTab(tab.id, state);
     }
   } catch {}
+}
+
+let lastReelTabId = null;
+
+async function requestSkipInTab(tabId) {
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: 'SKIP_REEL' });
+    return true;
+  } catch {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['instagram-detector.js'] });
+      await chrome.tabs.sendMessage(tabId, { type: 'SKIP_REEL' });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
 
 async function skipOnInstagramTab() {
   try {
+    // Prefer the tab that actually reported the Reel being watched.
+    if (lastReelTabId != null) {
+      try {
+        const tab = await chrome.tabs.get(lastReelTabId);
+        if (tab?.id) {
+          if (await requestSkipInTab(tab.id)) return;
+        }
+      } catch {
+        lastReelTabId = null;
+      }
+    }
+
     const tabs = await chrome.tabs.query({ url: 'https://www.instagram.com/*' });
     if (!tabs.length) return;
     const target = tabs.find((t) => t.active) || tabs.find((t) => (t.url || '').includes('/reel')) || tabs[0];
-    if (target?.id) {
-      await chrome.tabs.sendMessage(target.id, { type: 'SKIP_REEL' }).catch(() => {});
-    }
+    if (target?.id) await requestSkipInTab(target.id);
   } catch {}
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === 'HOST_STATE_UPDATE' && msg.state) {
     latestState = msg.state;
     updateBadge(latestState);
@@ -126,6 +188,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 
   if (msg?.type === 'REEL_DETECTED' && msg.payload) {
+    if (sender?.tab?.id) lastReelTabId = sender.tab.id;
     ensureOffscreen().then(() => {
       chrome.runtime.sendMessage({ target: 'host-offscreen', type: 'REEL_DETECTED', payload: msg.payload }).catch(() => {});
     });
@@ -153,9 +216,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 });
 
-chrome.runtime.onStartup.addListener(() => ensureOffscreen());
-chrome.runtime.onInstalled.addListener(() => ensureOffscreen());
+chrome.runtime.onStartup.addListener(() => {
+  ensureOffscreen();
+  injectOverlayIntoExistingTabs();
+});
+chrome.runtime.onInstalled.addListener(() => {
+  ensureOffscreen();
+  injectOverlayIntoExistingTabs();
+});
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (tabId === lastReelTabId) lastReelTabId = null;
+});
 chrome.alarms.create('host-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(() => ensureOffscreen());
 
 ensureOffscreen();
+injectOverlayIntoExistingTabs();

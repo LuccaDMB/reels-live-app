@@ -1,4 +1,7 @@
 (() => {
+  if (window.__reelsInstagramDetectorLoaded) return;
+  window.__reelsInstagramDetectorLoaded = true;
+
   const REEL_REGEX = /instagram\.com\/(?:([A-Za-z0-9._-]+)\/)?reels?\/([A-Za-z0-9_-]{5,30})/i;
   let lastKey = '';
 

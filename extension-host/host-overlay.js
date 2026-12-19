@@ -267,17 +267,9 @@
         </div>
       </div>
 
-      <!-- PAUSA NOS REELS: Paint image on the right, YouTube opens in a new tab -->
+      <!-- PAUSA NOS REELS: Image on the right -->
       <div class="pause-layer" id="ps">
-        <div class="paint">
-          <div class="p-title"><span>🎨 Sem título - Paint</span><span>— □ ✕</span></div>
-          <div class="p-menu"><span>Arquivo</span><span>Editar</span><span>Exibir</span></div>
-          <div class="p-ribbon"><span>Seleção</span><span>Imagem</span><span>Ferramentas</span><span>Pincéis</span><span>Formas</span><span>Cores</span><span>Copilot</span><span>Camadas</span></div>
-          <div class="p-font"><span class="chip-f">Candara ▾</span><span class="chip-f">65 ▾</span><span class="chip-f" style="font-weight:800;background:#474747;">N</span><span class="chip-f">I</span><span class="chip-f">S</span><span class="chip-f">Preenchimento de fundo</span></div>
-          <div class="p-work">
-            <img class="canvas-img" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkU5IAAAAA3NCSVQICAjb4U/gAAAAGElEQVQ4TWNgoEMAAODJQMA2Tj78AAAAABJRU5ErkJggg==" alt="Print pause" style="width:100%;height:100%;object-fit:contain;display:block">
-          </div>
-        </div>
+        <img class="canvas-img" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkU5IAAAAA3NCSVQICAjb4U/gAAAAGElEQVQ4TWNgoEMAAODJQMA2Tj78AAAAABJRU5ErkJggg==" alt="Print pause" style="width:100%;height:100%;object-fit:contain;display:block">
         <button class="close-btn" id="psClose">Encerrar Pausa</button>
         <div class="timer" id="psTimer">01:00</div>
       </div>

@@ -19,6 +19,56 @@
   let latestState = null;
   let gifDataUrls = { alarm: '', alert: '' };
   let lastReqKey = '';
+  let reelCopyTimer = null;
+  let reelCopyNotice = '';
+
+  function legacyCopy(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      (document.body || document.documentElement).appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function copyText(text, done) {
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text)
+        .then(() => done(true))
+        .catch(() => done(legacyCopy(text)));
+    } else {
+      done(legacyCopy(text));
+    }
+  }
+
+  function showReelCopied(ok) {
+    reelCopyNotice = ok ? 'COPIADO' : 'ERRO';
+    const btn = shadow?.getElementById('hReel');
+    const sub = shadow?.getElementById('hReelSub');
+    if (!btn || !sub) return;
+    btn.classList.toggle('copied', ok);
+    sub.textContent = reelCopyNotice;
+    btn.title = ok ? 'Link copiado!' : 'Não foi possível copiar o link';
+    clearTimeout(reelCopyTimer);
+    reelCopyTimer = setTimeout(() => {
+      reelCopyNotice = '';
+      const b = shadow?.getElementById('hReel');
+      const s = shadow?.getElementById('hReelSub');
+      if (b && s) {
+        b.classList.remove('copied');
+        s.textContent = 'REEL';
+        b.title = 'Copiar link do Reel';
+      }
+    }, 1800);
+  }
 
   function esc(s) {
     return String(s || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -68,8 +118,9 @@
         .d-btn:hover { opacity: 1; background: rgba(15, 18, 28, 0.85); transform: scale(1.06); }
         .d-btn:active { transform: scale(0.95); }
         .d-btn.skip.voted { background: rgba(16, 185, 129, 0.7); border-color: rgba(110,231,183,0.65); opacity: 0.96; }
-        .d-btn.promax:hover { background: rgba(220, 38, 38, 0.86); }
+        .d-btn.pmbtn:hover { background: rgba(220, 38, 38, 0.86); }
         .d-btn.pause:hover { background: rgba(234, 179, 8, 0.86); color: #111; }
+        .d-btn.reel.copied { background: rgba(16, 185, 129, 0.78); border-color: rgba(110,231,183,0.7); opacity: 0.97; }
         .d-sub { font-size: 9px; font-weight: 800; margin-top: 2px; opacity: 0.92; }
         .badge {
           position: absolute; top: -4px; left: -4px; min-width: 16px; height: 16px;
@@ -181,16 +232,16 @@
         <button class="d-btn skip" id="hSkip" title="Votar para Skipar (seu voto vale igual ao dos outros)">
           <span>⏭</span><span class="d-sub" id="hSkipSub">0/1</span>
         </button>
-        <button class="d-btn promax" id="hPm" title="PRO MAX (sirene atômica + GIFs)">
+        <button class="d-btn pmbtn" id="hPm" title="PRO MAX (sirene atômica + GIFs)">
           <span>🚨</span><span class="d-sub" id="hPmSub">PRO</span>
         </button>
         <button class="d-btn pause" id="hPause" title="Pausa / Pedidos pendentes">
           <span class="badge" id="hBadge">0</span>
           <span>⏸</span><span class="d-sub">PAUSA</span>
         </button>
-        <a class="d-btn" id="hReel" title="Reel atual" target="_blank" rel="noopener noreferrer" style="display:none;">
-          <span>🔗</span><span class="d-sub">REEL</span>
-        </a>
+        <button class="d-btn reel" id="hReel" type="button" title="Copiar link do Reel" style="display:none;">
+          <span>🔗</span><span class="d-sub" id="hReelSub">REEL</span>
+        </button>
 
         <div class="panel" id="hPanel">
           <div class="p-head">Pausar agora</div>
@@ -242,6 +293,11 @@
     // Host's Skip vote counts equally (1 vote)
     shadow.getElementById('hSkip').addEventListener('click', () => sendCmd({ type: 'HOST_SKIP_VOTE' }));
     shadow.getElementById('hPm').addEventListener('click', () => sendCmd({ type: 'TRIGGER_PRO_MAX' }));
+    shadow.getElementById('hReel').addEventListener('click', () => {
+      const url = latestState?.currentReel?.url;
+      if (!url) return;
+      copyText(url, (ok) => showReelCopied(ok));
+    });
     shadow.getElementById('hPause').addEventListener('click', () => {
       pauseOpen = !pauseOpen;
       shadow.getElementById('hPanel').classList.toggle('open', pauseOpen);
@@ -387,8 +443,8 @@
 
     const reelBtn = shadow.getElementById('hReel');
     if (state.currentReel?.url) {
-      reelBtn.href = state.currentReel.url;
       reelBtn.style.display = 'flex';
+      if (!reelCopyNotice) shadow.getElementById('hReelSub').textContent = 'REEL';
     } else {
       reelBtn.style.display = 'none';
     }

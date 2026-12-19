@@ -1,18 +1,19 @@
 (() => {
   const HOST_PARTICIPANT_ID = '__host__';
-  const HOST_PEER_ID = 'reelslive-luccadmb-main';
   const PRO_MAX_DURATION_MS = 10000;
   const PRO_MAX_COOLDOWN_MS = 8000;
+  const VIEWER_STALE_MS = 95000;
+  const HOST_HEARTBEAT_MS = 40000;
 
-  let peer = null;
-  let peerOnline = false;
+  let relay = null;
+  let peerOnline = false; // relay connected (kept as peerOnline for popup/state compat)
   let isStreaming = false;
   let currentReel = null;
   let lastSkipSeq = 0;
 
-  const connections = new Map(); // peerId -> { conn, viewerId }
-  const skipVotes = new Set(); // viewerId
-  const pauseRequests = []; // HOST ONLY — never sent to viewers!
+  const viewers = new Map(); // viewerId -> lastSeen timestamp
+  const skipVotes = new Set(); // viewerId (or '__host__')
+  const pauseRequests = []; // HOST ONLY - reasons never sent to viewers
 
   let proMaxActive = false;
   let proMaxEndsAt = 0;
@@ -22,14 +23,22 @@
   let pauseActive = false;
   let pauseEndsAt = 0;
 
-  function getActiveViewerIds() {
-    const ids = new Set();
-    for (const entry of connections.values()) {
-      if (entry.conn.open && entry.viewerId && entry.viewerId !== '__overlay_display__') {
-        ids.add(entry.viewerId);
+  function pruneViewers() {
+    const cutoff = Date.now() - VIEWER_STALE_MS;
+    let removed = false;
+    for (const [id, seen] of viewers) {
+      if (seen < cutoff) {
+        viewers.delete(id);
+        skipVotes.delete(id);
+        removed = true;
       }
     }
-    return ids;
+    return removed;
+  }
+
+  function getActiveViewerIds() {
+    pruneViewers();
+    return new Set(viewers.keys());
   }
 
   // Host counts as 1 equal participant alongside connected viewers
@@ -37,32 +46,60 @@
     return viewerIds.size + 1;
   }
 
+  // Strict majority of all participants (host counts as 1): 5 watching -> 3, 7 -> 4.
   function getThreshold(totalCount) {
-    return totalCount <= 1 ? 1 : Math.ceil(totalCount / 2);
+    return Math.max(1, Math.floor(totalCount / 2) + 1);
+  }
+
+  function getCooldownRemaining() {
+    return Math.max(0, Math.ceil((lastProMaxAt + PRO_MAX_COOLDOWN_MS - Date.now()) / 1000));
   }
 
   function getHostSnapshot() {
-    const viewers = getActiveViewerIds();
-    const totalCount = getTotalParticipantCount(viewers);
-    const cdRemaining = Math.max(0, Math.ceil((lastProMaxAt + PRO_MAX_COOLDOWN_MS - Date.now()) / 1000));
+    const viewersSet = getActiveViewerIds();
+    const totalCount = getTotalParticipantCount(viewersSet);
     return {
       peerOnline,
       isStreaming,
       viewerCount: totalCount,
-      remoteViewerCount: viewers.size,
+      remoteViewerCount: viewersSet.size,
       currentReel,
       skipVotes: skipVotes.size,
       skipThreshold: getThreshold(totalCount),
       mySkipVote: skipVotes.has(HOST_PARTICIPANT_ID),
       lastSkipSeq,
       proMaxActive,
-      proMaxCooldownRemaining: cdRemaining,
+      proMaxCooldownRemaining: getCooldownRemaining(),
       proMaxEndsAt,
       proMaxSeq,
       pauseActive,
       pauseEndsAt,
       pauseRequests: pauseRequests.filter((r) => r.status === 'pending'),
       recentPauseCount: pauseRequests.length
+    };
+  }
+
+  function buildViewerStatePayload() {
+    const viewersSet = getActiveViewerIds();
+    const totalCount = getTotalParticipantCount(viewersSet);
+    const pauseStatuses = {};
+    for (let i = pauseRequests.length - 1; i >= 0; i--) {
+      pauseStatuses[pauseRequests[i].viewerId] = pauseRequests[i].status;
+    }
+    return {
+      kind: 'state',
+      isStreaming,
+      currentReel,
+      viewerCount: totalCount,
+      skipVotes: skipVotes.size,
+      skipThreshold: getThreshold(totalCount),
+      skipVoterIds: [...skipVotes],
+      lastSkipSeq,
+      proMaxActive,
+      proMaxCooldownRemaining: getCooldownRemaining(),
+      pauseActive,
+      pauseEndsAt: pauseActive ? pauseEndsAt : null,
+      pauseStatuses
     };
   }
 
@@ -73,38 +110,41 @@
     }).catch(() => {});
   }
 
-  function broadcastViewers() {
-    const viewers = getActiveViewerIds();
-    const totalCount = getTotalParticipantCount(viewers);
-    const threshold = getThreshold(totalCount);
-    const cdRemaining = Math.max(0, Math.ceil((lastProMaxAt + PRO_MAX_COOLDOWN_MS - Date.now()) / 1000));
+  let stateDirty = false;
+  let statePublishing = false;
 
-    for (const entry of connections.values()) {
-      if (!entry.conn.open) continue;
-      const myReq = pauseRequests.find((r) => r.viewerId === entry.viewerId);
-      entry.conn.send({
-        type: 'state',
-        payload: {
-          isStreaming,
-          currentReel,
-          viewerCount: totalCount,
-          skipVotes: skipVotes.size,
-          skipThreshold: threshold,
-          mySkipVote: skipVotes.has(entry.viewerId),
-          lastSkipSeq,
-          proMaxActive,
-          proMaxCooldownRemaining: cdRemaining,
-          pauseActive,
-          pauseEndsAt: pauseActive ? pauseEndsAt : null,
-          myPauseStatus: myReq ? myReq.status : null
+  async function flushViewerState() {
+    if (statePublishing) return;
+    statePublishing = true;
+    try {
+      while (stateDirty) {
+        if (!relay || !relay.isConnected()) break;
+        const payload = buildViewerStatePayload();
+        stateDirty = false;
+        const ok = await relay.publish(payload);
+        if (!ok) {
+          stateDirty = true;
+          break;
         }
-      });
+      }
+    } finally {
+      statePublishing = false;
     }
+  }
+
+  function broadcastViewers() {
+    stateDirty = true;
+    flushViewerState();
   }
 
   function syncAll() {
     broadcastViewers();
     notifyBackground();
+  }
+
+  function sendToastTo(viewerId, message) {
+    if (!relay || !relay.isConnected()) return;
+    relay.publish({ kind: 'toast', to: viewerId, message }).catch(() => {});
   }
 
   function triggerSkip() {
@@ -148,19 +188,27 @@
     syncAll();
   }
 
-  function handleViewerMessage(conn, data) {
-    if (!data || !data.type) return;
-    const viewerId = String(data.viewerId || conn.peer).slice(0, 24);
-    connections.set(conn.peer, { conn, viewerId });
+  function handleRelayMessage(data) {
+    if (!data || typeof data !== 'object' || !data.type) return;
+    if (data.kind !== 'action') return;
+    const viewerId = String(data.from || '').slice(0, 32);
+    if (!viewerId || viewerId === HOST_PARTICIPANT_ID) return;
 
-    if (data.type === 'hello' || data.type === 'ping') {
+    const now = Date.now();
+    const known = viewers.has(viewerId);
+    viewers.set(viewerId, now);
+
+    if (data.type === 'hello') {
       syncAll();
       return;
     }
-    if (viewerId === '__overlay_display__') return;
+    if (data.type === 'ping') {
+      if (!known) syncAll();
+      return;
+    }
 
     if (!isStreaming) {
-      conn.send({ type: 'toast', message: 'O host ainda não iniciou os Reels.' });
+      sendToastTo(viewerId, 'O host ainda não iniciou os Reels.');
       return;
     }
 
@@ -176,12 +224,12 @@
     } else if (data.type === 'pro_max') {
       const ok = triggerProMax(false);
       if (!ok) {
-        conn.send({ type: 'toast', message: 'PRO MAX em recarga! Aguarde uns segundos.' });
+        sendToastTo(viewerId, 'PRO MAX em recarga! Aguarde uns segundos.');
       }
     } else if (data.type === 'pause_request') {
+      // Reason is optional: viewers can request a pause without writing anything.
       const reason = String(data.reason || '').trim().slice(0, 280);
       const durationSeconds = Math.max(10, Math.min(3600, parseInt(data.durationSeconds, 10) || 60));
-      if (!reason) return;
       for (const old of pauseRequests) {
         if (old.viewerId === viewerId && old.status === 'pending') old.status = 'cancelled';
       }
@@ -193,47 +241,29 @@
         status: 'pending',
         createdAt: Date.now()
       });
-      window.ReelsAudio.playHostChime();
+      try { window.ReelsAudio?.playHostChime(); } catch {}
       syncAll();
     }
   }
 
-  function startPeer() {
-    if (peer && !peer.destroyed) return;
-    peer = new Peer(HOST_PEER_ID);
-
-    peer.on('open', () => {
-      peerOnline = true;
-      notifyBackground();
+  function startRelay() {
+    if (!window.ReelsRelay) return;
+    const { TOPICS, createRelay } = window.ReelsRelay;
+    relay = createRelay({
+      subscribeTopic: TOPICS.inbox,
+      publishTopic: TOPICS.state,
+      onMessage: handleRelayMessage,
+      onStatus: (connected) => {
+        peerOnline = connected;
+        if (connected) {
+          broadcastViewers();
+        } else {
+          stateDirty = true;
+        }
+        notifyBackground();
+      }
     });
-
-    peer.on('connection', (conn) => {
-      conn.on('data', (data) => handleViewerMessage(conn, data));
-      conn.on('close', () => {
-        const entry = connections.get(conn.peer);
-        if (entry) skipVotes.delete(entry.viewerId);
-        connections.delete(conn.peer);
-        syncAll();
-      });
-    });
-
-    peer.on('disconnected', () => {
-      peerOnline = false;
-      notifyBackground();
-      setTimeout(() => {
-        try { if (peer && !peer.destroyed) peer.reconnect(); } catch {}
-      }, 2500);
-    });
-
-    peer.on('error', () => {
-      peerOnline = false;
-      notifyBackground();
-      setTimeout(() => {
-        try { if (peer) peer.destroy(); } catch {}
-        peer = null;
-        startPeer();
-      }, 4000);
-    });
+    relay.start();
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -346,9 +376,7 @@
       pauseEndsAt = 0;
       changed = true;
     }
-    const cdRemaining = lastProMaxAt
-      ? Math.max(0, Math.ceil((lastProMaxAt + PRO_MAX_COOLDOWN_MS - now) / 1000))
-      : 0;
+    const cdRemaining = getCooldownRemaining();
     if (cdRemaining !== lastCooldownRemaining) {
       lastCooldownRemaining = cdRemaining;
       changed = true;
@@ -356,5 +384,14 @@
     if (changed) syncAll();
   }, 500);
 
-  startPeer();
+  setInterval(() => {
+    if (pruneViewers()) syncAll();
+  }, 5000);
+
+  // Heartbeat state so viewers know the host is still alive across networks.
+  setInterval(() => {
+    broadcastViewers();
+  }, HOST_HEARTBEAT_MS);
+
+  startRelay();
 })();

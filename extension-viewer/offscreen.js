@@ -1,10 +1,12 @@
 (() => {
-  const HOST_PEER_ID = 'reelslive-luccadmb-main';
+  const PING_INTERVAL_MS = 30000;
+  const STATE_STALE_MS = 100000;
+
   let viewerId = '';
-  let peer = null;
-  let conn = null;
+  let relay = null;
   let connected = false;
   let latestState = { isStreaming: false };
+  let lastStateAt = 0;
 
   function emitState(st, toast = null) {
     latestState = st || { isStreaming: false };
@@ -17,66 +19,52 @@
   }
 
   function sendToHost(payload) {
-    if (conn && conn.open) {
-      conn.send({ ...payload, viewerId });
-      return true;
-    }
-    return false;
+    if (!relay || !relay.isConnected() || !viewerId) return false;
+    relay.publish({ ...payload, kind: 'action', from: viewerId }).catch(() => {});
+    return true;
   }
 
-  function scheduleReconnect(delay = 3500) {
-    clearTimeout(scheduleReconnect._t);
-    scheduleReconnect._t = setTimeout(connect, delay);
+  function personalize(data) {
+    const st = { ...data };
+    st.mySkipVote = Array.isArray(data.skipVoterIds) ? data.skipVoterIds.includes(viewerId) : false;
+    st.myPauseStatus = data.pauseStatuses && viewerId ? (data.pauseStatuses[viewerId] || null) : null;
+    delete st.kind;
+    delete st.id;
+    delete st.skipVoterIds;
+    delete st.pauseStatuses;
+    return st;
   }
 
-  function connect() {
-    if (conn && conn.open) return;
-    if (!peer || peer.destroyed) {
-      peer = new Peer();
-      peer.on('open', () => connectToHost());
-      peer.on('error', () => {
-        connected = false;
-        emitState({ isStreaming: false });
-        scheduleReconnect(4000);
-      });
-      peer.on('disconnected', () => {
-        connected = false;
-        emitState({ isStreaming: false });
-        scheduleReconnect(4000);
-      });
+  function handleRelayMessage(data) {
+    if (!data || typeof data !== 'object') return;
+    if (data.kind === 'toast') {
+      if (data.to === viewerId && data.message) emitState(latestState, data.message);
       return;
     }
-    if (peer.open) connectToHost();
+    if (data.kind === 'state') {
+      lastStateAt = Date.now();
+      emitState(personalize(data));
+    }
   }
 
-  function connectToHost() {
-    if (!peer || !peer.open) return;
-    try {
-      if (conn) conn.close();
-    } catch {}
-
-    conn = peer.connect(HOST_PEER_ID, { reliable: true });
-    conn.on('open', () => {
-      connected = true;
-      sendToHost({ type: 'hello' });
-    });
-    conn.on('data', (data) => {
-      if (data?.type === 'state' && data.payload) {
-        emitState(data.payload);
-      } else if (data?.type === 'toast' && data.message) {
-        emitState(latestState, data.message);
+  function startRelay() {
+    if (relay || !window.ReelsRelay) return;
+    const { TOPICS, createRelay } = window.ReelsRelay;
+    relay = createRelay({
+      subscribeTopic: TOPICS.state,
+      publishTopic: TOPICS.inbox,
+      onMessage: handleRelayMessage,
+      onStatus: (ok) => {
+        connected = !!ok;
+        if (connected) {
+          sendToHost({ type: 'hello' });
+        } else {
+          lastStateAt = 0;
+          emitState({ isStreaming: false });
+        }
       }
     });
-    conn.on('close', () => {
-      connected = false;
-      emitState({ isStreaming: false });
-      scheduleReconnect(3500);
-    });
-    conn.on('error', () => {
-      connected = false;
-      emitState({ isStreaming: false });
-      scheduleReconnect(4000);
-    });
+    relay.start();
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -84,7 +72,8 @@
 
     if (msg.type === 'INIT_ID' && msg.viewerId) {
       viewerId = msg.viewerId;
-      connect();
+      startRelay();
+      if (relay?.isConnected()) sendToHost({ type: 'hello' });
       sendResponse({ ok: true });
       return true;
     }
@@ -96,14 +85,36 @@
 
     if (msg.type === 'SEND_ACTION') {
       const ok = sendToHost(msg.payload);
-      if (!ok) connect();
       sendResponse({ ok });
       return true;
     }
   });
 
   setInterval(() => {
-    if (conn && conn.open) sendToHost({ type: 'ping' });
-    else connect();
-  }, 6000);
+    if (relay?.isConnected()) {
+      if (viewerId) sendToHost({ type: 'ping' });
+    }
+  }, PING_INTERVAL_MS);
+
+  // If the host disappears without sending a stop state, hide the buttons.
+  setInterval(() => {
+    if (lastStateAt && latestState?.isStreaming && Date.now() - lastStateAt > STATE_STALE_MS) {
+      lastStateAt = 0;
+      emitState({ isStreaming: false });
+    }
+  }, 5000);
+
+  // Robust startup: the background may have sent INIT_ID before this document
+  // finished loading, so read the persisted id ourselves (or ask for one).
+  try {
+    chrome.storage.local.get(['viewerId']).then((stored) => {
+      if (viewerId) return;
+      if (stored && stored.viewerId) {
+        viewerId = stored.viewerId;
+        startRelay();
+      } else {
+        chrome.runtime.sendMessage({ type: 'VIEWER_NEED_ID' }).catch(() => {});
+      }
+    }).catch(() => {});
+  } catch {}
 })();

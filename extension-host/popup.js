@@ -81,7 +81,7 @@ function render(st) {
     requestsList.innerHTML = reqs.map((r) => `
       <div class="req">
         <div><strong>Pedido de pausa</strong> <span class="pill warn">${fmtDur(r.durationSeconds)}</span></div>
-        <div class="reason">${esc(r.reason)}</div>
+        <div class="reason">${r.reason ? esc(r.reason) : '<span class="muted">(sem motivo)</span>'}</div>
         <div class="row">
           <button class="btn btn-sm btn-start" data-act="approve" data-id="${r.id}" style="flex:1;">✓ Aprovar</button>
           <button class="btn btn-sm btn-stop" data-act="reject" data-id="${r.id}" style="flex:1;">✕ Recusar</button>

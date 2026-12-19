@@ -15,18 +15,31 @@ async function getViewerId() {
   return viewerId;
 }
 
-async function ensureOffscreen() {
+async function hasOffscreenDocument() {
   try {
+    if (!chrome.runtime.getContexts) return false;
     const existing = await chrome.runtime.getContexts({
       contextTypes: ['OFFSCREEN_DOCUMENT'],
       documentUrls: [OFFSCREEN_URL]
     });
-    if (existing.length === 0) {
-      await chrome.offscreen.createDocument({
-        url: 'offscreen.html',
-        reasons: ['BLOBS'],
-        justification: 'Mantem conexao PeerJS com o host para mostrar os botoes apenas durante a live.'
-      });
+    return existing.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureOffscreen() {
+  try {
+    if (!(await hasOffscreenDocument())) {
+      try {
+        await chrome.offscreen.createDocument({
+          url: 'offscreen.html',
+          reasons: ['BLOBS'],
+          justification: 'Mantem a conexao com o relay (ntfy) para mostrar os botoes apenas durante a live.'
+        });
+      } catch {
+        // Already exists (or getContexts is unavailable on older Chromium/Opera builds).
+      }
     }
     const id = await getViewerId();
     chrome.runtime.sendMessage({ target: 'viewer-offscreen', type: 'INIT_ID', viewerId: id }).catch(() => {});
@@ -102,6 +115,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     lastState = msg.state || { isStreaming: false };
     updateBadge();
     broadcastToTabs(lastState, msg.toast || null);
+    return;
+  }
+
+  if (msg?.type === 'VIEWER_NEED_ID') {
+    getViewerId().then((id) => {
+      chrome.runtime.sendMessage({ target: 'viewer-offscreen', type: 'INIT_ID', viewerId: id }).catch(() => {});
+    }).catch(() => {});
     return;
   }
 

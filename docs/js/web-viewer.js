@@ -177,10 +177,24 @@
     }
   });
 
+  window.addEventListener('pagehide', () => {
+    try {
+      if (conn && conn.open) send({ type: 'bye' });
+      if (conn) conn.close();
+      if (peer) peer.destroy();
+    } catch {}
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      if (conn && conn.open) send({ type: 'ping' });
+      else connect();
+    }
+  });
+
   connect();
   setInterval(() => {
     if (conn && conn.open) send({ type: 'ping' });
     else connect();
-  }, 6000);
+  }, 4000);
   setInterval(updateTimer, 500);
 })();

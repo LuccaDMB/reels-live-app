@@ -4,6 +4,8 @@
   const PRO_MAX_DURATION_MS = 10000;
   const PRO_MAX_COOLDOWN_MS = 8000;
 
+  const VIEWER_STALE_MS = 15000; // drop viewers that stop pinging (closed tab / lost network)
+
   let peer = null;
   let peerOnline = false;
   let isStreaming = false;
@@ -11,6 +13,7 @@
   let lastSkipSeq = 0;
 
   const connections = new Map(); // peerId -> { conn, viewerId }
+  const lastSeen = new Map(); // peerId -> timestamp of last message
   const skipVotes = new Set(); // viewerId
   const pauseRequests = []; // HOST ONLY — never sent to viewers!
 
@@ -22,14 +25,37 @@
   let pauseActive = false;
   let pauseEndsAt = 0;
 
+  function isAlive(peerId, entry) {
+    if (!entry || !entry.conn || !entry.conn.open) return false;
+    const seen = lastSeen.get(peerId) || 0;
+    return Date.now() - seen <= VIEWER_STALE_MS;
+  }
+
   function getActiveViewerIds() {
     const ids = new Set();
-    for (const entry of connections.values()) {
-      if (entry.conn.open && entry.viewerId && entry.viewerId !== '__overlay_display__') {
+    for (const [peerId, entry] of connections) {
+      if (isAlive(peerId, entry) && entry.viewerId && entry.viewerId !== '__overlay_display__') {
         ids.add(entry.viewerId);
       }
     }
     return ids;
+  }
+
+  function removeConnection(peerId, expectedConn = null) {
+    const entry = connections.get(peerId);
+    if (!entry) {
+      lastSeen.delete(peerId);
+      return false;
+    }
+    if (expectedConn && entry.conn !== expectedConn) return false;
+    connections.delete(peerId);
+    lastSeen.delete(peerId);
+    const stillActive = Array.from(connections.values()).some(
+      (e) => e.viewerId === entry.viewerId && e.conn && e.conn.open
+    );
+    if (!stillActive) skipVotes.delete(entry.viewerId);
+    try { entry.conn.close(); } catch {}
+    return true;
   }
 
   // Host counts as 1 equal participant alongside connected viewers
@@ -150,11 +176,20 @@
 
   function handleViewerMessage(conn, data) {
     if (!data || !data.type) return;
+    lastSeen.set(conn.peer, Date.now());
+    if (data.type === 'bye') {
+      if (removeConnection(conn.peer, conn)) syncAll();
+      return;
+    }
     const viewerId = String(data.viewerId || conn.peer).slice(0, 24);
     connections.set(conn.peer, { conn, viewerId });
 
-    if (data.type === 'hello' || data.type === 'ping') {
+    if (data.type === 'hello') {
       syncAll();
+      return;
+    }
+    if (data.type === 'ping') {
+      // Heartbeat: keeps the viewer counted as alive, no need to re-broadcast every ping.
       return;
     }
     if (viewerId === '__overlay_display__') return;
@@ -210,10 +245,7 @@
     peer.on('connection', (conn) => {
       conn.on('data', (data) => handleViewerMessage(conn, data));
       conn.on('close', () => {
-        const entry = connections.get(conn.peer);
-        if (entry) skipVotes.delete(entry.viewerId);
-        connections.delete(conn.peer);
-        syncAll();
+        if (removeConnection(conn.peer, conn)) syncAll();
       });
     });
 
@@ -335,6 +367,13 @@
   setInterval(() => {
     const now = Date.now();
     let changed = false;
+    // Prune viewers whose heartbeat stopped (closed tab, lost connection, etc.).
+    for (const [peerId, entry] of Array.from(connections.entries())) {
+      const seen = lastSeen.get(peerId) || 0;
+      if (!entry.conn || !entry.conn.open || now - seen > VIEWER_STALE_MS) {
+        if (removeConnection(peerId, entry.conn)) changed = true;
+      }
+    }
     if (proMaxActive && now >= proMaxEndsAt) {
       proMaxActive = false;
       proMaxEndsAt = 0;

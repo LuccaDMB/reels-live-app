@@ -105,5 +105,9 @@
   setInterval(() => {
     if (conn && conn.open) sendToHost({ type: 'ping' });
     else connect();
-  }, 6000);
+  }, 4000);
+
+  window.addEventListener('pagehide', () => {
+    try { if (conn && conn.open) sendToHost({ type: 'bye' }); } catch {}
+  });
 })();

@@ -1,4 +1,5 @@
 (() => {
+  const HOST_PARTICIPANT_ID = '__host__';
   const HOST_PEER_ID = 'reelslive-luccadmb-main';
   const PRO_MAX_DURATION_MS = 10000;
   const PRO_MAX_COOLDOWN_MS = 8000;
@@ -31,22 +32,31 @@
     return ids;
   }
 
-  function getThreshold(count) {
-    return count <= 1 ? 1 : Math.ceil(count / 2);
+  // Host counts as 1 equal participant alongside connected viewers
+  function getTotalParticipantCount(viewerIds) {
+    return viewerIds.size + 1;
+  }
+
+  function getThreshold(totalCount) {
+    return totalCount <= 1 ? 1 : Math.ceil(totalCount / 2);
   }
 
   function getHostSnapshot() {
     const viewers = getActiveViewerIds();
-    const count = viewers.size;
+    const totalCount = getTotalParticipantCount(viewers);
+    const cdRemaining = Math.max(0, Math.ceil((lastProMaxAt + PRO_MAX_COOLDOWN_MS - Date.now()) / 1000));
     return {
       peerOnline,
       isStreaming,
-      viewerCount: count,
+      viewerCount: totalCount,
+      remoteViewerCount: viewers.size,
       currentReel,
       skipVotes: skipVotes.size,
-      skipThreshold: getThreshold(count),
+      skipThreshold: getThreshold(totalCount),
+      mySkipVote: skipVotes.has(HOST_PARTICIPANT_ID),
       lastSkipSeq,
       proMaxActive,
+      proMaxCooldownRemaining: cdRemaining,
       proMaxEndsAt,
       proMaxSeq,
       pauseActive,
@@ -65,8 +75,8 @@
 
   function broadcastViewers() {
     const viewers = getActiveViewerIds();
-    const count = viewers.size;
-    const threshold = getThreshold(count);
+    const totalCount = getTotalParticipantCount(viewers);
+    const threshold = getThreshold(totalCount);
     const cdRemaining = Math.max(0, Math.ceil((lastProMaxAt + PRO_MAX_COOLDOWN_MS - Date.now()) / 1000));
 
     for (const entry of connections.values()) {
@@ -77,7 +87,7 @@
         payload: {
           isStreaming,
           currentReel,
-          viewerCount: count,
+          viewerCount: totalCount,
           skipVotes: skipVotes.size,
           skipThreshold: threshold,
           mySkipVote: skipVotes.has(entry.viewerId),
@@ -113,15 +123,15 @@
     proMaxSeq++;
     proMaxActive = true;
     proMaxEndsAt = now + PRO_MAX_DURATION_MS;
-    window.ReelsAudio.playAtomicSiren(10);
     syncAll();
+    try { window.ReelsAudio?.playAtomicSiren(10); } catch {}
     return true;
   }
 
   function stopProMax() {
     proMaxActive = false;
     proMaxEndsAt = 0;
-    window.ReelsAudio.stopSiren();
+    try { window.ReelsAudio?.stopSiren(); } catch {}
     syncAll();
   }
 
@@ -157,8 +167,8 @@
     if (data.type === 'skip_vote') {
       if (skipVotes.has(viewerId)) skipVotes.delete(viewerId);
       else skipVotes.add(viewerId);
-      const count = getActiveViewerIds().size;
-      if (skipVotes.size >= getThreshold(count)) {
+      const totalCount = getTotalParticipantCount(getActiveViewerIds());
+      if (skipVotes.size >= getThreshold(totalCount)) {
         triggerSkip();
       } else {
         syncAll();
@@ -255,6 +265,23 @@
       return true;
     }
 
+    if (msg.type === 'HOST_SKIP_VOTE') {
+      if (!isStreaming) {
+        sendResponse({ ok: false, reason: 'not_streaming' });
+        return true;
+      }
+      if (skipVotes.has(HOST_PARTICIPANT_ID)) skipVotes.delete(HOST_PARTICIPANT_ID);
+      else skipVotes.add(HOST_PARTICIPANT_ID);
+      const totalCount = getTotalParticipantCount(getActiveViewerIds());
+      if (skipVotes.size >= getThreshold(totalCount)) {
+        triggerSkip();
+      } else {
+        syncAll();
+      }
+      sendResponse({ ok: true });
+      return true;
+    }
+
     if (msg.type === 'FORCE_SKIP') {
       triggerSkip();
       sendResponse({ ok: true });
@@ -304,18 +331,26 @@
     }
   });
 
+  let lastCooldownRemaining = 0;
   setInterval(() => {
     const now = Date.now();
     let changed = false;
     if (proMaxActive && now >= proMaxEndsAt) {
       proMaxActive = false;
       proMaxEndsAt = 0;
-      window.ReelsAudio.stopSiren();
+      try { window.ReelsAudio?.stopSiren(); } catch {}
       changed = true;
     }
     if (pauseActive && now >= pauseEndsAt) {
       pauseActive = false;
       pauseEndsAt = 0;
+      changed = true;
+    }
+    const cdRemaining = lastProMaxAt
+      ? Math.max(0, Math.ceil((lastProMaxAt + PRO_MAX_COOLDOWN_MS - now) / 1000))
+      : 0;
+    if (cdRemaining !== lastCooldownRemaining) {
+      lastCooldownRemaining = cdRemaining;
       changed = true;
     }
     if (changed) syncAll();

@@ -52,7 +52,7 @@ function render(st) {
     streamHint.textContent = 'Os botões ficam ocultos para os espectadores até você iniciar.';
   }
 
-  viewerPill.textContent = `${st.viewerCount || 0} assistindo`;
+  viewerPill.textContent = `${st.viewerCount || 1} na sala`;
   reelText.textContent = st.currentReel
     ? `${st.currentReel.author ? '@' + st.currentReel.author + ' • ' : ''}${st.currentReel.url}`
     : 'Abra um Reel no Instagram…';
@@ -61,6 +61,7 @@ function render(st) {
   const th = Math.max(1, st.skipThreshold || 1);
   skipPill.textContent = `${votes} / ${th}`;
   skipBar.style.width = `${Math.min(100, (votes / th) * 100)}%`;
+  skipNowBtn.textContent = st.mySkipVote ? '✓ Votado' : '⏭ Votar Skip';
 
   if (st.proMaxActive || st.pauseActive) {
     activeControlsCard.style.display = 'block';
@@ -101,7 +102,7 @@ function refresh() {
 }
 
 toggleStreamBtn.addEventListener('click', () => sendCmd({ type: 'SET_STREAMING', value: !isStreaming }));
-skipNowBtn.addEventListener('click', () => sendCmd({ type: 'FORCE_SKIP' }));
+skipNowBtn.addEventListener('click', () => sendCmd({ type: 'HOST_SKIP_VOTE' }));
 testPmBtn.addEventListener('click', () => sendCmd({ type: 'TRIGGER_PRO_MAX' }));
 testPauseBtn.addEventListener('click', () => sendCmd({ type: 'START_PAUSE', durationSeconds: 90 }));
 stopPmBtn.addEventListener('click', () => sendCmd({ type: 'STOP_PRO_MAX' }));

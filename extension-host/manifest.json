@@ -1,13 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Reels Live — HOST",
-  "version": "2.0.0",
-  "description": "Extensão do HOST: inicia/encerra os botões na tela dos espectadores, detecta Reels do Instagram, recebe pedidos de pausa e dispara PRO MAX / PAUSA NOS REELS.",
+  "version": "2.2.0",
+  "description": "Extensão do HOST: inicia/encerra os botões na tela dos espectadores e do host, detecta Reels do Instagram, recebe pedidos de pausa e dispara PRO MAX / PAUSA NOS REELS.",
   "permissions": ["tabs", "storage", "offscreen", "alarms"],
   "host_permissions": [
     "https://www.instagram.com/*",
-    "https://media1.tenor.com/*",
     "<all_urls>"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["assets/*.gif"],
+      "matches": ["<all_urls>"]
+    }
   ],
   "background": {
     "service_worker": "background.js"

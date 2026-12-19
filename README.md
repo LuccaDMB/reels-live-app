@@ -8,11 +8,12 @@ Instale **apenas no seu PC**:
 2. Ative **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação** → selecione a pasta `extension-host/`.
 4. Clique no ícone da extensão e aperte **`▶ Começar Reels`**:
-   - Os botões pequenos e translúcidos aparecem **na direita da tela** de todos que têm a extensão ou o app web aberto!
+   - Os botões pequenos e translúcidos aparecem **na direita da tela** de todos que têm a extensão ou o app web aberto — **inclusive na tela do próprio host** (mesmos botões dos espectadores: Skip, PRO MAX, Pausa e link do Reel).
    - Quando você clicar em **`■ Encerrar Reels`**, os botões somem imediatamente.
-   - Detecta automaticamente o link do **Instagram Reels** aberto e pula sozinho quando metade dos espectadores votar **Skip**.
+   - Detecta automaticamente o link do **Instagram Reels** aberto e pula sozinho quando metade de quem está assistindo votar **Skip**. O host conta como **1 participante igual aos espectadores**: o voto de Skip dele vale tanto quanto o de qualquer outro.
    - Recebe **Pedidos de Pausa** com justificativa e tempo **somente para você**; ao aprovar, abre a tela dividida **`PAUSA NOS REELS!!!`** + `"Let's twist again"` (`q1X43lcU7Ck`) fiel ao print.
-   - **PRO MAX**: toca a **sirene atômica** e exibe os GIFs `GEM ALARM` e `GEM ALERT` na sua tela.
+   - **PRO MAX**: toca a **sirene atômica** e exibe os GIFs `GEM ALARM` e `GEM ALERT` na sua tela (os GIFs vão embutidos na extensão, então funcionam no Instagram sem serem bloqueados pelo CSP).
+   - Depois de atualizar os arquivos da extensão, clique em **Recarregar** em `brave://extensions` e atualize (F5) a aba do Instagram.
 
 ## 2. Extensão do ESPECTADOR (`extension-viewer/`)
 Envie a pasta `extension-viewer/` para quem está assistindo no PC:

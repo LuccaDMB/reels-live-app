@@ -1,4 +1,46 @@
 const OFFSCREEN_URL = chrome.runtime.getURL('offscreen.html');
+const GIF_ASSETS = {
+  alarm: 'assets/gem-alarm.gif',
+  alert: 'assets/gem-alert.gif'
+};
+
+// Instagram's CSP blocks chrome-extension:// images, so we read the bundled GIFs
+// here (the service worker can access them freely) and hand them to the content
+// script as data: URLs, which Instagram's img-src allows.
+let gifDataUrlsPromise = null;
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function loadGifDataUrl(path) {
+  return fetch(chrome.runtime.getURL(path))
+    .then((r) => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.arrayBuffer();
+    })
+    .then((buf) => `data:image/gif;base64,${arrayBufferToBase64(buf)}`);
+}
+
+function getProMaxGifDataUrls() {
+  if (!gifDataUrlsPromise) {
+    gifDataUrlsPromise = Promise.allSettled([
+      loadGifDataUrl(GIF_ASSETS.alarm),
+      loadGifDataUrl(GIF_ASSETS.alert)
+    ]).then(([alarm, alert]) => ({
+      alarm: alarm.status === 'fulfilled' ? alarm.value : '',
+      alert: alert.status === 'fulfilled' ? alert.value : ''
+    })).catch(() => ({ alarm: '', alert: '' }));
+  }
+  return gifDataUrlsPromise;
+}
+
 let latestState = {
   peerOnline: false,
   isStreaming: false,
@@ -76,6 +118,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'DO_SKIP_REEL') {
     skipOnInstagramTab();
     return;
+  }
+
+  if (msg?.type === 'GET_PROMAX_GIFS') {
+    getProMaxGifDataUrls().then((urls) => sendResponse(urls)).catch(() => sendResponse({ alarm: '', alert: '' }));
+    return true;
   }
 
   if (msg?.type === 'REEL_DETECTED' && msg.payload) {

@@ -2,7 +2,7 @@
   if (window.__reelsViewerWidgetLoaded) return;
   window.__reelsViewerWidgetLoaded = true;
 
-  // The web viewer page (GitHub Pages) already renders its own big buttons, so avoid doubling them there.
+  // The web viewer page already renders its own right-side dock, so avoid doubling it there.
   if (location.hostname === 'luccadmb.github.io' && location.pathname.startsWith('/reels-live-app')) return;
 
   let hostEl = null;
@@ -75,13 +75,13 @@
         .toast.show { display: block; }
       </style>
       <div class="wrap">
-        <button class="btn skip" id="bSkip" title="Skipar Reels (a maioria dos participantes precisa votar)">
+        <button class="btn skip" id="bSkip" title="Skipar Reels (metade precisa votar)">
           <span>⏭</span><span class="sub" id="skipSub">0/1</span>
         </button>
         <button class="btn promax" id="bPm" title="PRO MAX (sirene atômica + GIFs)">
           <span>🚨</span><span class="sub">PRO</span>
         </button>
-        <button class="btn pause" id="bPause" title="Solicitar pausa (só o host vê; motivo opcional)">
+        <button class="btn pause" id="bPause" title="Solicitar pausa (só host vê a razão)">
           <span>⏸</span><span class="sub">PAUSA</span>
         </button>
         <a class="btn" id="bReel" title="Abrir Reel atual" target="_blank" rel="noopener noreferrer" style="display:none; text-decoration:none;">
@@ -90,7 +90,7 @@
 
         <div class="panel" id="pPanel">
           <div class="p-title">Solicitar pausa (só host)</div>
-          <textarea id="pReason" maxlength="280" placeholder="Motivo (opcional)"></textarea>
+          <textarea id="pReason" maxlength="280" placeholder="Motivo da pausa…"></textarea>
           <div class="chips">
             <button type="button" class="chip" data-s="30">30s</button>
             <button type="button" class="chip active" data-s="60">1m</button>
@@ -128,8 +128,8 @@
 
     shadow.getElementById('pSend').addEventListener('click', () => {
       const reasonEl = shadow.getElementById('pReason');
-      // Reason is optional.
       const reason = reasonEl.value.trim();
+      if (!reason) { showToast('Digite o motivo.'); return; }
       chrome.runtime.sendMessage({
         type: 'VIEWER_ACTION',
         payload: { type: 'pause_request', reason, durationSeconds: selectedSec }

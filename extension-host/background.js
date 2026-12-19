@@ -57,27 +57,19 @@ let latestState = {
 
 async function ensureOffscreen() {
   try {
-    let exists = false;
-    try {
-      if (chrome.runtime.getContexts) {
-        const existing = await chrome.runtime.getContexts({
-          contextTypes: ['OFFSCREEN_DOCUMENT'],
-          documentUrls: [OFFSCREEN_URL]
-        });
-        exists = existing.length > 0;
-      }
-    } catch {}
-    if (exists) return;
-    try {
-      await chrome.offscreen.createDocument({
-        url: 'offscreen.html',
-        reasons: ['AUDIO_PLAYBACK', 'BLOBS'],
-        justification: 'Mantem a conexao com o relay (ntfy) e reproduz a sirene atomica do PRO MAX.'
-      });
-    } catch {
-      // Already exists
-    }
-  } catch {}
+    const existing = await chrome.runtime.getContexts({
+      contextTypes: ['OFFSCREEN_DOCUMENT'],
+      documentUrls: [OFFSCREEN_URL]
+    });
+    if (existing.length > 0) return;
+    await chrome.offscreen.createDocument({
+      url: 'offscreen.html',
+      reasons: ['AUDIO_PLAYBACK', 'BLOBS'],
+      justification: 'Mantem conexao PeerJS P2P e reproduz a sirene atomica do PRO MAX.'
+    });
+  } catch {
+    // Already exists
+  }
 }
 
 function updateBadge(state) {

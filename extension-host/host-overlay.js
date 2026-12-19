@@ -322,7 +322,7 @@
     list.innerHTML = reqs.map((r) => `
       <div class="req-box">
         <div><strong>Pedido • ${fmtDur(r.durationSeconds)}</strong></div>
-        <div class="req-reason">${r.reason ? esc(r.reason) : '<span class="muted">(sem motivo)</span>'}</div>
+        <div class="req-reason">${esc(r.reason)}</div>
         <div class="req-actions">
           <button class="req-ok" data-act="approve" data-id="${r.id}">✓ Aprovar</button>
           <button class="req-no" data-act="reject" data-id="${r.id}">✕ Recusar</button>

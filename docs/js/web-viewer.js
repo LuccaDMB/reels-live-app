@@ -22,14 +22,13 @@
   const pausePop = el('pausePop');
   const pauseReason = el('pauseReason');
   const sendPauseBtn = el('sendPauseBtn');
-  const cancelPauseBtn = el('cancelPauseBtn');
   const toastEl = el('toast');
 
-  let relay = null;
+  let peer = null;
+  let conn = null;
   let selectedSec = 60;
   let lastState = null;
   let lastSkipSeq = 0;
-  let lastStateAt = 0;
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -39,22 +38,11 @@
   }
 
   function send(payload) {
-    if (relay && relay.isConnected()) {
-      relay.publish({ ...payload, kind: 'action', from: viewerId }).catch(() => {});
+    if (conn && conn.open) {
+      conn.send({ ...payload, viewerId });
       return true;
     }
     return false;
-  }
-
-  function personalize(data) {
-    const st = { ...data };
-    st.mySkipVote = Array.isArray(data.skipVoterIds) ? data.skipVoterIds.includes(viewerId) : false;
-    st.myPauseStatus = data.pauseStatuses ? (data.pauseStatuses[viewerId] || null) : null;
-    delete st.kind;
-    delete st.id;
-    delete st.skipVoterIds;
-    delete st.pauseStatuses;
-    return st;
   }
 
   function render(state) {
@@ -67,7 +55,7 @@
     if (!streaming) {
       pausePop.classList.remove('open');
       statusTitle.textContent = 'Aguardando o host…';
-      statusSub.innerHTML = 'Os botões aparecerão aqui assim que o host clicar em <strong>Começar Reels</strong>.';
+      statusSub.innerHTML = 'Os botões aparecerão no lado direito assim que o host clicar em <strong>Começar Reels</strong>.';
       reelPill.style.display = 'none';
       pauseNote.style.display = 'none';
       return;
@@ -75,7 +63,7 @@
 
     const viewers = state.viewerCount || 0;
     statusTitle.textContent = 'Reels ao vivo';
-    statusSub.textContent = viewers === 1 ? '1 assistindo • botões ativos' : `${viewers} assistindo • botões ativos`;
+    statusSub.textContent = viewers === 1 ? '1 assistindo • botões ativos na direita' : `${viewers} assistindo • botões ativos na direita`;
 
     if (state.currentReel?.url) {
       reelPill.href = state.currentReel.url;
@@ -92,7 +80,7 @@
 
     const votes = state.skipVotes || 0;
     const th = Math.max(1, state.skipThreshold || 1);
-    skipSub.textContent = `${votes}/${th} votos`;
+    skipSub.textContent = `${votes}/${th}`;
     skipBtn.classList.toggle('voted', !!state.mySkipVote);
 
     if (state.lastSkipSeq && state.lastSkipSeq > lastSkipSeq) {
@@ -101,7 +89,7 @@
     }
 
     const cd = state.proMaxCooldownRemaining || 0;
-    pmSub.textContent = state.proMaxActive ? 'Ativo!' : (cd > 0 ? `Recarrega em ${cd}s` : 'Sirene + GIFs');
+    pmSub.textContent = state.proMaxActive ? '!' : (cd > 0 ? `${cd}s` : 'PRO');
 
     if (state.pauseActive && state.pauseEndsAt) {
       pauseNote.style.display = 'inline-block';
@@ -125,36 +113,34 @@
   }
 
   function connect() {
-    if (relay || !window.ReelsRelay) return;
-    const { TOPICS, createRelay } = window.ReelsRelay;
-    relay = createRelay({
-      subscribeTopic: TOPICS.state,
-      publishTopic: TOPICS.inbox,
-      // ntfy.sh blocks browser-origin posts from other sites, so the web page
-      // publishes to the public ntfy mirrors (servers 1 and 2 in relay.js);
-      // the host listens on all servers. Subscriptions work everywhere.
-      publishIndexes: [1, 2],
-      onMessage: (data) => {
-        if (!data || typeof data !== 'object') return;
-        if (data.kind === 'toast') {
-          if (data.to === viewerId && data.message) showToast(data.message);
-          return;
-        }
-        if (data.kind === 'state') {
-          lastStateAt = Date.now();
-          render(personalize(data));
-        }
-      },
-      onStatus: (ok) => {
-        if (ok) {
-          send({ type: 'hello' });
-        } else {
-          lastStateAt = 0;
-          render({ isStreaming: false });
-        }
-      }
+    if (conn && conn.open) return;
+    if (!peer || peer.destroyed) {
+      peer = new Peer();
+      peer.on('open', openConn);
+      peer.on('error', () => setTimeout(connect, 3500));
+      peer.on('disconnected', () => setTimeout(connect, 3500));
+      return;
+    }
+    if (peer.open) openConn();
+  }
+
+  function openConn() {
+    if (!peer || !peer.open) return;
+    try { if (conn) conn.close(); } catch {}
+    conn = peer.connect(window.ReelsWeb.HOST_PEER_ID, { reliable: true });
+    conn.on('open', () => send({ type: 'hello' }));
+    conn.on('data', (d) => {
+      if (d?.type === 'state' && d.payload) render(d.payload);
+      else if (d?.type === 'toast' && d.message) showToast(d.message);
     });
-    relay.start();
+    conn.on('close', () => {
+      render({ isStreaming: false });
+      setTimeout(connect, 3000);
+    });
+    conn.on('error', () => {
+      render({ isStreaming: false });
+      setTimeout(connect, 3500);
+    });
   }
 
   skipBtn.addEventListener('click', () => send({ type: 'skip_vote' }));
@@ -171,17 +157,9 @@
     });
   });
 
-  cancelPauseBtn.addEventListener('click', () => pausePop.classList.remove('open'));
-  pausePop.addEventListener('click', (e) => {
-    if (e.target === pausePop) pausePop.classList.remove('open');
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') pausePop.classList.remove('open');
-  });
-
   sendPauseBtn.addEventListener('click', () => {
-    // Reason is optional.
     const reason = pauseReason.value.trim();
+    if (!reason) { showToast('Escreva o motivo.'); return; }
     if (send({ type: 'pause_request', reason, durationSeconds: selectedSec })) {
       pauseReason.value = '';
       pausePop.classList.remove('open');
@@ -191,13 +169,8 @@
 
   connect();
   setInterval(() => {
-    if (relay?.isConnected()) send({ type: 'ping' });
-  }, 30000);
-  setInterval(() => {
-    if (lastStateAt && lastState?.isStreaming && Date.now() - lastStateAt > 100000) {
-      lastStateAt = 0;
-      render({ isStreaming: false });
-    }
-  }, 5000);
+    if (conn && conn.open) send({ type: 'ping' });
+    else connect();
+  }, 6000);
   setInterval(updateTimer, 500);
 })();

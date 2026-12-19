@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reels Live Web — Painel do Host</title>
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div class="brand">
+        <span id="hostConnDot" class="brand-dot offline"></span>
+        <span>Reels Live Web — HOST</span>
+      </div>
+      <div class="row">
+        <button id="armAudioBtn" class="btn btn-pause btn-sm" type="button">🔊 Ativar Áudio</button>
+        <button id="openOverlayBtn" class="btn btn-skip btn-sm" type="button">🖥 Abrir Overlay</button>
+        <a id="viewerPreviewLink" href="./index.html" target="_blank" class="btn btn-sm" style="text-decoration:none;">📱 Abrir Link Celular</a>
+      </div>
+    </div>
+
+    <!-- Room & Share Link -->
+    <div class="card">
+      <div class="card-title">
+        <span>Sala online (GitHub Pages • sem servidor)</span>
+        <span id="peerStatusPill" class="pill warn">Iniciando…</span>
+      </div>
+      <div class="grid-2" style="align-items:center;">
+        <div>
+          <label class="field-label" for="hostRoomInput">Código da sala</label>
+          <div class="row" style="margin-bottom:10px;">
+            <input id="hostRoomInput" type="text" style="max-width:200px;" />
+            <button id="applyRoomBtn" class="btn btn-sm" type="button">Criar/Usar</button>
+          </div>
+          <label class="field-label">Link para amigos (celular ou PC sem extensão)</label>
+          <div class="row">
+            <input id="shareUrlInput" type="text" readonly />
+            <button id="copyShareBtn" class="btn btn-ok btn-sm" type="button">Copiar</button>
+          </div>
+        </div>
+        <div style="text-align:center;">
+          <img id="qrImg" alt="QR Code da sala" style="width:136px; height:136px; background:#fff; padding:6px; border-radius:12px;" />
+          <div class="stat-sub" style="margin-top:4px;">Aponte a câmera do celular</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title"><span>Espectadores conectados</span></div>
+        <div id="hostViewerCount" class="stat-value">0</div>
+        <div id="hostViewerNames" class="stat-sub">Aguardando amigos entrarem pelo link…</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Votos Skipar (50%)</span>
+          <button id="hostForceSkipBtn" class="btn btn-sm btn-skip" type="button">Pular</button>
+        </div>
+        <div id="hostSkipStat" class="stat-value">0 / 1</div>
+        <div class="progress-track">
+          <div id="hostSkipBar" class="progress-fill"></div>
+        </div>
+        <div id="hostSkipVoters" class="stat-sub">Sem votos</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Status</span>
+          <span id="liveModeBadge" class="pill ok">Normal</span>
+        </div>
+        <div id="hostStatusText" class="stat-value" style="font-size:1.3rem;">Reels rolando</div>
+        <div id="hostStatusSub" class="stat-sub">Alertas prontos</div>
+        <div class="row" style="margin-top:10px;">
+          <button id="stopProMaxBtn" class="btn btn-sm btn-danger" type="button" style="display:none;">Parar PRO MAX</button>
+          <button id="extendPauseBtn" class="btn btn-sm" type="button" style="display:none;">+30s</button>
+          <button id="stopPauseBtn" class="btn btn-sm btn-danger" type="button" style="display:none;">Encerrar Pausa</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <!-- Current Reel (works WITHOUT extension!) -->
+      <div class="card">
+        <div class="card-title">
+          <span>Reel atual (sem extensão necessária)</span>
+        </div>
+        <div class="reel-box" style="margin-bottom:10px;">
+          <div id="hostReelTitle" style="font-weight:700;">Nenhum Reel informado ainda</div>
+          <a id="hostReelLink" class="reel-code" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+        <form id="reelForm">
+          <div class="row">
+            <input id="reelInput" type="text" placeholder="Cole o link do Instagram Reel…" style="flex:1;" />
+            <button class="btn btn-skip btn-sm" type="submit">Atualizar</button>
+            <button id="pasteReelBtn" class="btn btn-sm" type="button">Colar</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Quick Tests & Options -->
+      <div class="card">
+        <div class="card-title"><span>Ações rápidas & Testes</span></div>
+        <div class="row" style="margin-bottom:12px;">
+          <button id="testProMaxBtn" class="btn btn-promax btn-sm" type="button">🚨 Testar PRO MAX</button>
+          <button id="testPauseBtn" class="btn btn-pause btn-sm" type="button">⏸ Testar Pausa (Print)</button>
+        </div>
+        <div class="toggle-line">
+          <span>Mostrar alertas também nesta aba do Host</span>
+          <input id="showInlineAlerts" type="checkbox" checked />
+        </div>
+        <div class="toggle-line">
+          <span>Mostrar cronômetro na tela de pausa</span>
+          <input id="showCountdownToggle" type="checkbox" checked />
+        </div>
+        <div class="toggle-line">
+          <span>Cooldown PRO MAX (segundos)</span>
+          <input id="cooldownInput" type="number" min="0" max="120" value="8" style="max-width:90px;" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Private Pause Queue (HOST ONLY) -->
+    <div class="card" style="border-color: rgba(250,204,21,0.35);">
+      <div class="card-title" style="color:#fde047;">
+        <span>🔒 Solicitações de Pausa (Visível APENAS para o Host)</span>
+        <span id="pendingPauseBadge" class="pill warn">0 pendentes</span>
+      </div>
+      <div id="pauseRequestsList">
+        <div class="stat-sub">Nenhuma solicitação aguardando aprovação.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Registro de eventos</span></div>
+      <div id="hostLogsList" class="log-list">
+        <div class="stat-sub">Sala criada.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inline PRO MAX layer (so Host works even on a single tab/screen or phone!) -->
+  <div id="proMaxLayer" class="promax-layer">
+    <button id="closeInlineProMax" class="btn btn-sm" type="button" style="position:fixed; top:16px; right:16px; z-index:5100;">✕ Fechar</button>
+    <div class="promax-banner">
+      <h1>⚠ PRO MAX — GEM ALARM ⚠</h1>
+      <p id="proMaxBy">Acionado!</p>
+    </div>
+    <div class="promax-gifs">
+      <div class="promax-gif-card" id="hostGifAlarm"></div>
+      <div class="promax-gif-card" id="hostGifAlert"></div>
+    </div>
+  </div>
+
+  <!-- Inline PAUSA NOS REELS layer (exact split screen matching screenshot!) -->
+  <div id="pauseLayer" class="pause-layer">
+    <button id="closeInlinePause" class="btn btn-sm btn-danger" type="button" style="position:fixed; top:12px; right:140px; z-index:4300;">Encerrar Pausa</button>
+    <div class="yt-pane">
+      <div class="yt-topbar">
+        <div class="yt-logo">
+          <span style="font-size:1.1rem; color:#ccc; margin-right:6px;">☰</span>
+          <span class="yt-play-badge">▶</span>
+          <span>Premium<span class="yt-br">BR</span></span>
+        </div>
+        <div class="yt-search">lets twist again</div>
+      </div>
+      <div class="yt-video-wrap">
+        <div class="yt-player-frame" id="ytPlayerFrame"></div>
+        <div class="yt-video-title">"Let´s twist again" - Chubby Checker</div>
+      </div>
+    </div>
+    <div class="paint-pane">
+      <div class="paint-titlebar">
+        <div class="paint-title-left">
+          <span class="paint-palette-icon"></span>
+          <span>Sem título - Paint</span>
+        </div>
+        <div class="paint-win-controls"><span>—</span><span>□</span><span>✕</span></div>
+      </div>
+      <div class="paint-menubar"><span>Arquivo</span><span>Editar</span><span>Exibir</span></div>
+      <div class="paint-ribbon">
+        <div class="paint-group"><div class="paint-group-icons">⬚</div><div class="paint-group-label">Seleção</div></div>
+        <div class="paint-group"><div class="paint-group-icons">◩</div><div class="paint-group-label">Imagem</div></div>
+        <div class="paint-group"><div class="paint-group-icons">✎ 🪣 A<br/>⌕ 💉 ⌫</div><div class="paint-group-label">Ferramentas</div></div>
+        <div class="paint-group"><div class="paint-group-icons">🖌</div><div class="paint-group-label">Pincéis</div></div>
+        <div class="paint-group"><div class="paint-group-icons">◯</div><div class="paint-group-label">Formas</div></div>
+        <div class="paint-group"><div class="paint-group-icons">✦</div><div class="paint-group-label">Copilot</div></div>
+        <div class="paint-group"><div class="paint-group-icons">▤</div><div class="paint-group-label">Camadas</div></div>
+      </div>
+      <div class="paint-fontbar">
+        <span class="paint-chip" style="min-width:110px;">Candara ▾</span>
+        <span class="paint-chip">65 ▾</span>
+        <span class="paint-chip active">N</span>
+        <span class="paint-chip" style="font-style:italic;">I</span>
+        <span class="paint-chip" style="text-decoration:underline;">S</span>
+        <span class="paint-chip" style="text-decoration:line-through;">S</span>
+        <span class="paint-chip">≡</span>
+        <span style="color:#aaa; margin-left:8px;">☐ Preenchimento de fundo</span>
+      </div>
+      <div class="paint-workspace">
+        <div class="paint-canvas-frame">
+          <span class="paint-handle tl"></span><span class="paint-handle tm"></span><span class="paint-handle tr"></span>
+          <span class="paint-handle ml"></span><span class="paint-handle mr"></span>
+          <span class="paint-handle bl"></span><span class="paint-handle bm"></span><span class="paint-handle br"></span>
+          <div class="paint-canvas-text">PAUSA NOS REELS!!!</div>
+        </div>
+      </div>
+    </div>
+    <div id="pauseCountdownPill" class="pause-countdown-pill">01:00</div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="./js/siren.js"></script>
+  <script src="./js/web-shared.js"></script>
+  <script src="./js/web-host.js"></script>
+</body>
+</html>

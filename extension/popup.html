@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body {
+      margin: 0;
+      padding: 14px;
+      width: 290px;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: #0f131d;
+      color: #f3f5fa;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+    }
+    .status {
+      font-size: 0.85rem;
+      padding: 6px 10px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      font-weight: 700;
+    }
+    .ok { background: rgba(34,197,94,0.18); color: #86efac; }
+    .off { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .box {
+      background: #182033;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      word-break: break-all;
+      margin-bottom: 10px;
+      color: #7dd3fc;
+    }
+    a.btn {
+      display: block;
+      text-align: center;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Reels Live Detector</h1>
+  <div id="status" class="status off">Desconectado do servidor</div>
+  <div id="reelBox" class="box">Nenhum Reel detectado ainda.</div>
+  <a class="btn" href="http://localhost:5150/host" target="_blank">Abrir Painel do Host</a>
+  <script src="popup.js"></script>
+</body>
+</html>

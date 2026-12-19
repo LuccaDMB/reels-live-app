@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reels Live Web — Espectador</title>
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="viewer-container">
+    <div class="topbar">
+      <div class="brand">
+        <span id="connDot" class="brand-dot offline"></span>
+        <span>Reels Live <span class="pill info" style="margin-left:4px;">WEB</span></span>
+      </div>
+      <span id="viewerCountPill" class="pill">0 assistindo</span>
+    </div>
+
+    <!-- Room Selector (works on phone & PC without server/extension) -->
+    <div class="card">
+      <div class="card-title">
+        <span>Sala da Live</span>
+        <a href="./host.html" class="pill warn" style="text-decoration:none;">Sou o Host →</a>
+      </div>
+      <div class="row" style="margin-bottom:10px;">
+        <input id="roomCodeInput" type="text" placeholder="Ex: REELS-4829" style="flex:1;" />
+        <button id="joinRoomBtn" class="btn btn-skip btn-sm" type="button">Conectar</button>
+      </div>
+      <div class="row">
+        <input id="viewerNameInput" type="text" maxlength="28" placeholder="Seu nome (ex: João)" style="flex:1;" />
+        <button id="saveNameBtn" class="btn btn-sm" type="button">Salvar</button>
+      </div>
+      <div id="connStatusText" class="stat-sub" style="margin-top:8px;">
+        Digite o código da sala ou abra o link enviado pelo host.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Reel atual sendo visto</span>
+        <span id="reelStatusPill" class="pill">Aguardando</span>
+      </div>
+      <div class="reel-box">
+        <div id="reelMeta" class="stat-sub">O host ainda não enviou o link do Reel atual.</div>
+        <div id="reelLinkWrap" style="margin-top:6px; display:none;">
+          <a id="reelLink" class="reel-code" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+      </div>
+    </div>
+
+    <div id="pauseActiveBanner" class="card" style="display:none; border-color: rgba(250,204,21,0.5); background: rgba(250,204,21,0.08);">
+      <div class="card-title" style="color:#fde047;">
+        <span>⏸ PAUSA NOS REELS!!!</span>
+        <span id="viewerPauseTimer" class="pill warn">--:--</span>
+      </div>
+      <div style="font-size:0.9rem; color:#fef08a;">
+        Tocando <strong>"Let's Twist Again" — Chubby Checker</strong> na live do host!
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>⏭ Skipar Reels</span>
+        <span id="skipCountLabel" class="pill info">0 / 1 votos</span>
+      </div>
+      <div class="stat-sub">Metade de quem está assistindo precisa votar para pular o Reel.</div>
+      <div class="progress-track">
+        <div id="skipProgressFill" class="progress-fill"></div>
+      </div>
+      <button id="skipVoteBtn" class="btn btn-skip btn-block" type="button" disabled>
+        ⏭ Votar para Skipar Reels
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>☢ Alerta de Emergência</span>
+        <span id="proMaxStatusPill" class="pill danger">Offline</span>
+      </div>
+      <div class="stat-sub" style="margin-bottom:12px;">
+        Toca a sirene atômica e mostra os GIFs <strong>GEM ALARM</strong> e <strong>GEM ALERT</strong> na tela do host!
+      </div>
+      <button id="proMaxBtn" class="btn btn-promax btn-block" type="button" disabled>
+        🚨 PRO MAX 🚨
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>⏸ Solicitar Pausa</span>
+        <span class="pill">Privado (só host)</span>
+      </div>
+      <div class="stat-sub" style="margin-bottom:12px;">
+        Sua justificativa e o tempo solicitado vão direto e apenas para o PC do host.
+      </div>
+
+      <form id="pauseRequestForm">
+        <label class="field-label" for="pauseReasonInput">Razão / justificativa</label>
+        <textarea id="pauseReasonInput" maxlength="280" placeholder="Ex: Vou pegar água…" required></textarea>
+
+        <label class="field-label" style="margin-top:12px;">Tempo solicitado</label>
+        <div class="preset-row">
+          <button type="button" class="preset-btn" data-sec="30">30s</button>
+          <button type="button" class="preset-btn active" data-sec="60">1 min</button>
+          <button type="button" class="preset-btn" data-sec="120">2 min</button>
+          <button type="button" class="preset-btn" data-sec="300">5 min</button>
+        </div>
+        <div class="row" style="margin-bottom:14px;">
+          <input id="pauseDurationInput" type="number" min="10" max="3600" value="60" style="max-width:140px;" />
+          <span class="stat-sub">segundos</span>
+        </div>
+
+        <button id="pauseSubmitBtn" class="btn btn-pause btn-block" type="submit" disabled>
+          Enviar Solicitação ao Host
+        </button>
+      </form>
+
+      <div id="myPauseStatus" style="margin-top:12px; display:none;"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="./js/web-shared.js"></script>
+  <script src="./js/web-viewer.js"></script>
+</body>
+</html>

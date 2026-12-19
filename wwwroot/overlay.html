@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reels Live — Overlay</title>
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body class="overlay-body">
+  <!-- Audio unlock button (hidden once clicked or when ?obs=1) -->
+  <button id="overlayAudioGate" class="overlay-audio-gate" type="button">
+    🔊 Clique aqui para ativar som (Sirene + Música)
+  </button>
+
+  <!-- Optional idle corner HUD -->
+  <div id="overlayIdleHud" class="overlay-idle-hud">
+    <div style="font-size:0.75rem; text-transform:uppercase; color:#94a3b8; font-weight:700;">Reels Live</div>
+    <div id="hudReelCode" style="font-weight:800; color:#7dd3fc; margin-top:2px;">Aguardando Reel…</div>
+    <div id="hudSkipLine" style="font-size:0.86rem; margin-top:4px; color:#e2e8f0;">Skip: 0 / 1 votos</div>
+  </div>
+
+  <!-- ===================================================
+       PRO MAX NUCLEAR ALERT LAYER
+       =================================================== -->
+  <div id="proMaxLayer" class="promax-layer">
+    <div class="promax-banner">
+      <h1>⚠ PRO MAX — GEM ALARM ⚠</h1>
+      <p id="proMaxBy">Acionado!</p>
+    </div>
+    <div class="promax-gifs">
+      <div class="promax-gif-card">
+        <img id="gifAlarmImg" src="/api/tenor-gif/gem-alarm" alt="Gem Alarm GIF" />
+        <div id="gifAlarmFallback" class="promax-gif-fallback">
+          <div style="font-size:1.5rem; margin-bottom:8px;">🚨 GEM ALARM 🚨</div>
+          <div>Não foi possível baixar o GIF do Tenor agora.</div>
+          <a href="https://tenor.com/view/gem-alarm-gem-gemson-gapejak-wholesome-soyjak-gif-27193685" target="_blank" style="display:inline-block; margin-top:8px;">Abrir no Tenor</a>
+        </div>
+      </div>
+      <div class="promax-gif-card">
+        <img id="gifAlertImg" src="/api/tenor-gif/gem-alert" alt="Gem Alert GIF" />
+        <div id="gifAlertFallback" class="promax-gif-fallback">
+          <div style="font-size:1.5rem; margin-bottom:8px;">💎 GEM ALERT 💎</div>
+          <div>Não foi possível baixar o GIF do Tenor agora.</div>
+          <a href="https://tenor.com/pt-BR/view/gem-alert-gif-17916764915038656824" target="_blank" style="display:inline-block; margin-top:8px;">Abrir no Tenor</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================
+       PAUSA NOS REELS — SPLIT SCREEN REPLICA OF SCREENSHOT
+       =================================================== -->
+  <div id="pauseLayer" class="pause-layer">
+    <!-- Left 50%: YouTube "Let's twist again" - Chubby Checker -->
+    <div class="yt-pane">
+      <div class="yt-topbar">
+        <div class="yt-logo">
+          <span style="font-size:1.1rem; color:#ccc; margin-right:6px;">☰</span>
+          <span class="yt-play-badge">▶</span>
+          <span>Premium<span class="yt-br">BR</span></span>
+        </div>
+        <div class="yt-search">lets twist again</div>
+      </div>
+      <div class="yt-video-wrap">
+        <div class="yt-player-frame" id="ytPlayerFrame"></div>
+        <div class="yt-video-title">"Let´s twist again" - Chubby Checker</div>
+      </div>
+    </div>
+
+    <!-- Right 50%: Windows 11 MS Paint dark mode -->
+    <div class="paint-pane">
+      <div class="paint-titlebar">
+        <div class="paint-title-left">
+          <span class="paint-palette-icon"></span>
+          <span>Sem título - Paint</span>
+        </div>
+        <div class="paint-win-controls">
+          <span>—</span>
+          <span>□</span>
+          <span>✕</span>
+        </div>
+      </div>
+      <div class="paint-menubar">
+        <span>Arquivo</span>
+        <span>Editar</span>
+        <span>Exibir</span>
+      </div>
+      <div class="paint-ribbon">
+        <div class="paint-group">
+          <div class="paint-group-icons">⬚</div>
+          <div class="paint-group-label">Seleção</div>
+        </div>
+        <div class="paint-group">
+          <div class="paint-group-icons">◩</div>
+          <div class="paint-group-label">Imagem</div>
+        </div>
+        <div class="paint-group">
+          <div class="paint-group-icons">✎ 🪣 A<br/>⌕ 💉 ⌫</div>
+          <div class="paint-group-label">Ferramentas</div>
+        </div>
+        <div class="paint-group">
+          <div class="paint-group-icons">🖌</div>
+          <div class="paint-group-label">Pincéis</div>
+        </div>
+        <div class="paint-group">
+          <div class="paint-group-icons">◯</div>
+          <div class="paint-group-label">Formas</div>
+        </div>
+        <div class="paint-group">
+          <div class="paint-group-icons">
+            <div class="paint-colors-grid">
+              <span class="paint-swatch" style="background:#000"></span>
+              <span class="paint-swatch" style="background:#7f7f7f"></span>
+              <span class="paint-swatch" style="background:#880015"></span>
+              <span class="paint-swatch" style="background:#ed1c24"></span>
+              <span class="paint-swatch" style="background:#ff7f27"></span>
+              <span class="paint-swatch" style="background:#fff200"></span>
+              <span class="paint-swatch" style="background:#22b14c"></span>
+              <span class="paint-swatch" style="background:#00a2e8"></span>
+              <span class="paint-swatch" style="background:#3f48cc"></span>
+              <span class="paint-swatch" style="background:#a349a4"></span>
+              <span class="paint-swatch" style="background:#fff"></span>
+              <span class="paint-swatch" style="background:#c3c3c3"></span>
+              <span class="paint-swatch" style="background:#b97a57"></span>
+              <span class="paint-swatch" style="background:#ffaec9"></span>
+              <span class="paint-swatch" style="background:#ffc90e"></span>
+              <span class="paint-swatch" style="background:#efe4b0"></span>
+              <span class="paint-swatch" style="background:#b5e61d"></span>
+              <span class="paint-swatch" style="background:#99d9ea"></span>
+              <span class="paint-swatch" style="background:#7092be"></span>
+              <span class="paint-swatch" style="background:#c8bfe7"></span>
+            </div>
+          </div>
+          <div class="paint-group-label">Cores</div>
+        </div>
+        <div class="paint-group">
+          <div class="paint-group-icons">✦</div>
+          <div class="paint-group-label">Copilot</div>
+        </div>
+        <div class="paint-group">
+          <div class="paint-group-icons">▤</div>
+          <div class="paint-group-label">Camadas</div>
+        </div>
+      </div>
+      <div class="paint-fontbar">
+        <span class="paint-chip" style="min-width:110px;">Candara ▾</span>
+        <span class="paint-chip">65 ▾</span>
+        <span class="paint-chip active">N</span>
+        <span class="paint-chip" style="font-style:italic;">I</span>
+        <span class="paint-chip" style="text-decoration:underline;">S</span>
+        <span class="paint-chip" style="text-decoration:line-through;">S</span>
+        <span class="paint-chip">≡</span>
+        <span style="color:#aaa; margin-left:8px;">☐ Preenchimento de fundo</span>
+      </div>
+      <div class="paint-workspace">
+        <div class="paint-canvas-frame">
+          <span class="paint-handle tl"></span>
+          <span class="paint-handle tm"></span>
+          <span class="paint-handle tr"></span>
+          <span class="paint-handle ml"></span>
+          <span class="paint-handle mr"></span>
+          <span class="paint-handle bl"></span>
+          <span class="paint-handle bm"></span>
+          <span class="paint-handle br"></span>
+          <div id="pauseCanvasText" class="paint-canvas-text">PAUSA NOS REELS!!!</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pauseCountdownPill" class="pause-countdown-pill">01:00</div>
+    <div id="pauseReasonPill" class="pause-reason-pill"></div>
+  </div>
+
+  <script src="/js/siren.js"></script>
+  <script src="/js/overlay.js"></script>
+</body>
+</html>

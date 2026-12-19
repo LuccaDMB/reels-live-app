@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Reels Live Detector (Host)",
+  "version": "1.0.0",
+  "description": "Detecta qual Instagram Reel está sendo visto no PC do host e executa comandos de Skip.",
+  "permissions": ["tabs", "storage"],
+  "host_permissions": [
+    "https://www.instagram.com/*",
+    "http://localhost:5150/*",
+    "http://127.0.0.1:5150/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.instagram.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Reels Live Detector"
+  }
+}

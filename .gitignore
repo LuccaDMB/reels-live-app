@@ -1,0 +1,6 @@
+bin/
+obj/
+wwwroot/cache/
+.vs/
+*.user
+*.suo

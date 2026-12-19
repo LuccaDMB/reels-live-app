@@ -1,0 +1,325 @@
+(() => {
+  const HOST_PEER_ID = 'reelslive-luccadmb-main';
+  const PRO_MAX_DURATION_MS = 10000;
+  const PRO_MAX_COOLDOWN_MS = 8000;
+
+  let peer = null;
+  let peerOnline = false;
+  let isStreaming = false;
+  let currentReel = null;
+  let lastSkipSeq = 0;
+
+  const connections = new Map(); // peerId -> { conn, viewerId }
+  const skipVotes = new Set(); // viewerId
+  const pauseRequests = []; // HOST ONLY — never sent to viewers!
+
+  let proMaxActive = false;
+  let proMaxEndsAt = 0;
+  let proMaxSeq = 0;
+  let lastProMaxAt = 0;
+
+  let pauseActive = false;
+  let pauseEndsAt = 0;
+
+  function getActiveViewerIds() {
+    const ids = new Set();
+    for (const entry of connections.values()) {
+      if (entry.conn.open && entry.viewerId && entry.viewerId !== '__overlay_display__') {
+        ids.add(entry.viewerId);
+      }
+    }
+    return ids;
+  }
+
+  function getThreshold(count) {
+    return count <= 1 ? 1 : Math.ceil(count / 2);
+  }
+
+  function getHostSnapshot() {
+    const viewers = getActiveViewerIds();
+    const count = viewers.size;
+    return {
+      peerOnline,
+      isStreaming,
+      viewerCount: count,
+      currentReel,
+      skipVotes: skipVotes.size,
+      skipThreshold: getThreshold(count),
+      lastSkipSeq,
+      proMaxActive,
+      proMaxEndsAt,
+      proMaxSeq,
+      pauseActive,
+      pauseEndsAt,
+      pauseRequests: pauseRequests.filter((r) => r.status === 'pending'),
+      recentPauseCount: pauseRequests.length
+    };
+  }
+
+  function notifyBackground() {
+    chrome.runtime.sendMessage({
+      type: 'HOST_STATE_UPDATE',
+      state: getHostSnapshot()
+    }).catch(() => {});
+  }
+
+  function broadcastViewers() {
+    const viewers = getActiveViewerIds();
+    const count = viewers.size;
+    const threshold = getThreshold(count);
+    const cdRemaining = Math.max(0, Math.ceil((lastProMaxAt + PRO_MAX_COOLDOWN_MS - Date.now()) / 1000));
+
+    for (const entry of connections.values()) {
+      if (!entry.conn.open) continue;
+      const myReq = pauseRequests.find((r) => r.viewerId === entry.viewerId);
+      entry.conn.send({
+        type: 'state',
+        payload: {
+          isStreaming,
+          currentReel,
+          viewerCount: count,
+          skipVotes: skipVotes.size,
+          skipThreshold: threshold,
+          mySkipVote: skipVotes.has(entry.viewerId),
+          lastSkipSeq,
+          proMaxActive,
+          proMaxCooldownRemaining: cdRemaining,
+          pauseActive,
+          pauseEndsAt: pauseActive ? pauseEndsAt : null,
+          myPauseStatus: myReq ? myReq.status : null
+        }
+      });
+    }
+  }
+
+  function syncAll() {
+    broadcastViewers();
+    notifyBackground();
+  }
+
+  function triggerSkip() {
+    lastSkipSeq++;
+    skipVotes.clear();
+    chrome.runtime.sendMessage({ type: 'DO_SKIP_REEL' }).catch(() => {});
+    syncAll();
+  }
+
+  function triggerProMax(bypassCooldown = false) {
+    const now = Date.now();
+    if (!bypassCooldown && lastProMaxAt && now < lastProMaxAt + PRO_MAX_COOLDOWN_MS) {
+      return false;
+    }
+    lastProMaxAt = now;
+    proMaxSeq++;
+    proMaxActive = true;
+    proMaxEndsAt = now + PRO_MAX_DURATION_MS;
+    window.ReelsAudio.playAtomicSiren(10);
+    syncAll();
+    return true;
+  }
+
+  function stopProMax() {
+    proMaxActive = false;
+    proMaxEndsAt = 0;
+    window.ReelsAudio.stopSiren();
+    syncAll();
+  }
+
+  function startPause(durationSeconds) {
+    const sec = Math.max(10, Math.min(3600, parseInt(durationSeconds, 10) || 60));
+    pauseActive = true;
+    pauseEndsAt = Date.now() + sec * 1000;
+    syncAll();
+  }
+
+  function stopPause() {
+    pauseActive = false;
+    pauseEndsAt = 0;
+    syncAll();
+  }
+
+  function handleViewerMessage(conn, data) {
+    if (!data || !data.type) return;
+    const viewerId = String(data.viewerId || conn.peer).slice(0, 24);
+    connections.set(conn.peer, { conn, viewerId });
+
+    if (data.type === 'hello' || data.type === 'ping') {
+      syncAll();
+      return;
+    }
+    if (viewerId === '__overlay_display__') return;
+
+    if (!isStreaming) {
+      conn.send({ type: 'toast', message: 'O host ainda não iniciou os Reels.' });
+      return;
+    }
+
+    if (data.type === 'skip_vote') {
+      if (skipVotes.has(viewerId)) skipVotes.delete(viewerId);
+      else skipVotes.add(viewerId);
+      const count = getActiveViewerIds().size;
+      if (skipVotes.size >= getThreshold(count)) {
+        triggerSkip();
+      } else {
+        syncAll();
+      }
+    } else if (data.type === 'pro_max') {
+      const ok = triggerProMax(false);
+      if (!ok) {
+        conn.send({ type: 'toast', message: 'PRO MAX em recarga! Aguarde uns segundos.' });
+      }
+    } else if (data.type === 'pause_request') {
+      const reason = String(data.reason || '').trim().slice(0, 280);
+      const durationSeconds = Math.max(10, Math.min(3600, parseInt(data.durationSeconds, 10) || 60));
+      if (!reason) return;
+      for (const old of pauseRequests) {
+        if (old.viewerId === viewerId && old.status === 'pending') old.status = 'cancelled';
+      }
+      pauseRequests.unshift({
+        id: Math.random().toString(36).slice(2, 10),
+        viewerId,
+        reason,
+        durationSeconds,
+        status: 'pending',
+        createdAt: Date.now()
+      });
+      window.ReelsAudio.playHostChime();
+      syncAll();
+    }
+  }
+
+  function startPeer() {
+    if (peer && !peer.destroyed) return;
+    peer = new Peer(HOST_PEER_ID);
+
+    peer.on('open', () => {
+      peerOnline = true;
+      notifyBackground();
+    });
+
+    peer.on('connection', (conn) => {
+      conn.on('data', (data) => handleViewerMessage(conn, data));
+      conn.on('close', () => {
+        const entry = connections.get(conn.peer);
+        if (entry) skipVotes.delete(entry.viewerId);
+        connections.delete(conn.peer);
+        syncAll();
+      });
+    });
+
+    peer.on('disconnected', () => {
+      peerOnline = false;
+      notifyBackground();
+      setTimeout(() => {
+        try { if (peer && !peer.destroyed) peer.reconnect(); } catch {}
+      }, 2500);
+    });
+
+    peer.on('error', () => {
+      peerOnline = false;
+      notifyBackground();
+      setTimeout(() => {
+        try { if (peer) peer.destroy(); } catch {}
+        peer = null;
+        startPeer();
+      }, 4000);
+    });
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!msg?.target || msg.target !== 'host-offscreen') return;
+
+    if (msg.type === 'GET_STATE') {
+      sendResponse(getHostSnapshot());
+      return true;
+    }
+
+    if (msg.type === 'SET_STREAMING') {
+      isStreaming = !!msg.value;
+      if (!isStreaming) {
+        skipVotes.clear();
+        stopProMax();
+        stopPause();
+      }
+      syncAll();
+      sendResponse({ ok: true, isStreaming });
+      return true;
+    }
+
+    if (msg.type === 'REEL_DETECTED' && msg.payload) {
+      const changed = !currentReel || currentReel.code !== msg.payload.code;
+      currentReel = msg.payload;
+      if (changed) skipVotes.clear();
+      syncAll();
+      sendResponse({ ok: true });
+      return true;
+    }
+
+    if (msg.type === 'FORCE_SKIP') {
+      triggerSkip();
+      sendResponse({ ok: true });
+      return true;
+    }
+
+    if (msg.type === 'TRIGGER_PRO_MAX') {
+      triggerProMax(true);
+      sendResponse({ ok: true });
+      return true;
+    }
+
+    if (msg.type === 'STOP_PRO_MAX') {
+      stopProMax();
+      sendResponse({ ok: true });
+      return true;
+    }
+
+    if (msg.type === 'START_PAUSE') {
+      startPause(msg.durationSeconds || 90);
+      sendResponse({ ok: true });
+      return true;
+    }
+
+    if (msg.type === 'EXTEND_PAUSE') {
+      if (pauseActive) pauseEndsAt += (msg.seconds || 30) * 1000;
+      syncAll();
+      sendResponse({ ok: true });
+      return true;
+    }
+
+    if (msg.type === 'STOP_PAUSE') {
+      stopPause();
+      sendResponse({ ok: true });
+      return true;
+    }
+
+    if (msg.type === 'DECIDE_PAUSE') {
+      const req = pauseRequests.find((r) => r.id === msg.id);
+      if (req) {
+        req.status = msg.approve ? 'approved' : 'rejected';
+        if (msg.approve) startPause(req.durationSeconds);
+        else syncAll();
+      }
+      sendResponse({ ok: true });
+      return true;
+    }
+  });
+
+  setInterval(() => {
+    const now = Date.now();
+    let changed = false;
+    if (proMaxActive && now >= proMaxEndsAt) {
+      proMaxActive = false;
+      proMaxEndsAt = 0;
+      window.ReelsAudio.stopSiren();
+      changed = true;
+    }
+    if (pauseActive && now >= pauseEndsAt) {
+      pauseActive = false;
+      pauseEndsAt = 0;
+      changed = true;
+    }
+    if (changed) syncAll();
+  }, 500);
+
+  startPeer();
+})();

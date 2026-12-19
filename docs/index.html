@@ -3,123 +3,265 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Reels Live Web — Espectador</title>
-  <link rel="stylesheet" href="./css/app.css" />
+  <title>Reels Live — Espectador</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #0b0d13;
+      color: #f3f5fa;
+      overflow-x: hidden;
+    }
+
+    .wait-screen {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 10px;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: #64748b;
+      box-shadow: 0 0 12px rgba(100,116,139,0.5);
+    }
+    .dot.live {
+      background: #22c55e;
+      box-shadow: 0 0 16px #22c55e;
+    }
+    .wait-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+    }
+    .wait-sub {
+      font-size: 0.9rem;
+      color: #94a3b8;
+      max-width: 340px;
+      line-height: 1.45;
+    }
+    .reel-pill {
+      margin-top: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: #7dd3fc;
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 600;
+      display: none;
+      word-break: break-all;
+      max-width: 90vw;
+    }
+    .pause-note {
+      margin-top: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(250,204,21,0.14);
+      border: 1px solid rgba(250,204,21,0.35);
+      color: #fde047;
+      font-size: 0.82rem;
+      font-weight: 700;
+      display: none;
+    }
+
+    /* Translucent small floating buttons on the RIGHT edge (only visible while streaming) */
+    .dock {
+      position: fixed;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 9px;
+      z-index: 1000;
+    }
+    .dock.active {
+      display: flex;
+    }
+    .dock-btn {
+      width: 50px;
+      height: 50px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(20, 24, 36, 0.45);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #fff;
+      font-size: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0.78;
+      transition: transform .1s ease, opacity .15s ease, background .15s ease;
+      padding: 0;
+      line-height: 1;
+      text-decoration: none;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.3);
+    }
+    .dock-btn:hover, .dock-btn:active {
+      opacity: 1;
+      background: rgba(20, 24, 36, 0.86);
+      transform: scale(1.06);
+    }
+    .dock-btn.skip.voted {
+      background: rgba(16, 185, 129, 0.65);
+      border-color: rgba(110,231,183,0.6);
+      opacity: 0.96;
+    }
+    .dock-btn.promax:hover {
+      background: rgba(220, 38, 38, 0.82);
+    }
+    .dock-btn.pause:hover {
+      background: rgba(234, 179, 8, 0.85);
+      color: #111;
+    }
+    .dock-sub {
+      font-size: 9px;
+      font-weight: 800;
+      margin-top: 3px;
+    }
+
+    .pause-pop {
+      position: fixed;
+      right: 72px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: min(260px, calc(100vw - 92px));
+      background: rgba(14, 17, 26, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 14px;
+      padding: 13px;
+      display: none;
+      z-index: 1001;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.5);
+    }
+    .pause-pop.open { display: block; }
+    .pop-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #fde047;
+      margin-bottom: 8px;
+      letter-spacing: .04em;
+    }
+    textarea {
+      width: 100%;
+      height: 68px;
+      resize: none;
+      border-radius: 9px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: #fff;
+      padding: 8px;
+      font: inherit;
+      font-size: 0.88rem;
+      outline: none;
+      margin-bottom: 8px;
+    }
+    .chips { display: flex; gap: 5px; margin-bottom: 9px; }
+    .chip {
+      flex: 1;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.09);
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 5px 0;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chip.active { background: #facc15; color: #111; border-color: #facc15; }
+    .send-btn {
+      width: 100%;
+      border: 0;
+      border-radius: 9px;
+      padding: 9px;
+      background: #facc15;
+      color: #111;
+      font-weight: 800;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: #fff;
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease;
+      z-index: 2000;
+    }
+    .toast.show { opacity: 1; }
+  </style>
 </head>
 <body>
-  <div class="viewer-container">
-    <div class="topbar">
-      <div class="brand">
-        <span id="connDot" class="brand-dot offline"></span>
-        <span>Reels Live <span class="pill info" style="margin-left:4px;">WEB</span></span>
-      </div>
-      <span id="viewerCountPill" class="pill">0 assistindo</span>
+  <div class="wait-screen">
+    <div id="statusDot" class="dot"></div>
+    <div id="statusTitle" class="wait-title">Aguardando o host…</div>
+    <div id="statusSub" class="wait-sub">
+      Os botões aparecerão no lado direito assim que o host clicar em <strong>Começar Reels</strong>.
     </div>
+    <a id="reelPill" class="reel-pill" target="_blank" rel="noopener noreferrer"></a>
+    <div id="pauseNote" class="pause-note"></div>
+  </div>
 
-    <!-- Room Selector (works on phone & PC without server/extension) -->
-    <div class="card">
-      <div class="card-title">
-        <span>Sala da Live</span>
-        <a href="./host.html" class="pill warn" style="text-decoration:none;">Sou o Host →</a>
-      </div>
-      <div class="row" style="margin-bottom:10px;">
-        <input id="roomCodeInput" type="text" placeholder="Ex: REELS-4829" style="flex:1;" />
-        <button id="joinRoomBtn" class="btn btn-skip btn-sm" type="button">Conectar</button>
-      </div>
-      <div class="row">
-        <input id="viewerNameInput" type="text" maxlength="28" placeholder="Seu nome (ex: João)" style="flex:1;" />
-        <button id="saveNameBtn" class="btn btn-sm" type="button">Salvar</button>
-      </div>
-      <div id="connStatusText" class="stat-sub" style="margin-top:8px;">
-        Digite o código da sala ou abra o link enviado pelo host.
-      </div>
+  <!-- Translucent small right-side buttons (hidden until host clicks "Começar Reels") -->
+  <div id="dock" class="dock">
+    <button id="skipBtn" class="dock-btn skip" type="button" title="Skipar Reels">
+      <span>⏭</span>
+      <span id="skipSub" class="dock-sub">0/1</span>
+    </button>
+    <button id="pmBtn" class="dock-btn promax" type="button" title="PRO MAX">
+      <span>🚨</span>
+      <span id="pmSub" class="dock-sub">PRO</span>
+    </button>
+    <button id="pauseBtn" class="dock-btn pause" type="button" title="Solicitar Pausa">
+      <span>⏸</span>
+      <span class="dock-sub">PAUSA</span>
+    </button>
+    <a id="reelBtn" class="dock-btn" target="_blank" rel="noopener noreferrer" title="Abrir Reel atual" style="display:none;">
+      <span>🔗</span>
+      <span class="dock-sub">REEL</span>
+    </a>
+  </div>
+
+  <div id="pausePop" class="pause-pop">
+    <div class="pop-title">Solicitar pausa (só host)</div>
+    <textarea id="pauseReason" maxlength="280" placeholder="Motivo da pausa…"></textarea>
+    <div class="chips">
+      <button type="button" class="chip" data-s="30">30s</button>
+      <button type="button" class="chip active" data-s="60">1m</button>
+      <button type="button" class="chip" data-s="120">2m</button>
+      <button type="button" class="chip" data-s="300">5m</button>
     </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>Reel atual sendo visto</span>
-        <span id="reelStatusPill" class="pill">Aguardando</span>
-      </div>
-      <div class="reel-box">
-        <div id="reelMeta" class="stat-sub">O host ainda não enviou o link do Reel atual.</div>
-        <div id="reelLinkWrap" style="margin-top:6px; display:none;">
-          <a id="reelLink" class="reel-code" target="_blank" rel="noopener noreferrer"></a>
-        </div>
-      </div>
-    </div>
-
-    <div id="pauseActiveBanner" class="card" style="display:none; border-color: rgba(250,204,21,0.5); background: rgba(250,204,21,0.08);">
-      <div class="card-title" style="color:#fde047;">
-        <span>⏸ PAUSA NOS REELS!!!</span>
-        <span id="viewerPauseTimer" class="pill warn">--:--</span>
-      </div>
-      <div style="font-size:0.9rem; color:#fef08a;">
-        Tocando <strong>"Let's Twist Again" — Chubby Checker</strong> na live do host!
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>⏭ Skipar Reels</span>
-        <span id="skipCountLabel" class="pill info">0 / 1 votos</span>
-      </div>
-      <div class="stat-sub">Metade de quem está assistindo precisa votar para pular o Reel.</div>
-      <div class="progress-track">
-        <div id="skipProgressFill" class="progress-fill"></div>
-      </div>
-      <button id="skipVoteBtn" class="btn btn-skip btn-block" type="button" disabled>
-        ⏭ Votar para Skipar Reels
-      </button>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>☢ Alerta de Emergência</span>
-        <span id="proMaxStatusPill" class="pill danger">Offline</span>
-      </div>
-      <div class="stat-sub" style="margin-bottom:12px;">
-        Toca a sirene atômica e mostra os GIFs <strong>GEM ALARM</strong> e <strong>GEM ALERT</strong> na tela do host!
-      </div>
-      <button id="proMaxBtn" class="btn btn-promax btn-block" type="button" disabled>
-        🚨 PRO MAX 🚨
-      </button>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>⏸ Solicitar Pausa</span>
-        <span class="pill">Privado (só host)</span>
-      </div>
-      <div class="stat-sub" style="margin-bottom:12px;">
-        Sua justificativa e o tempo solicitado vão direto e apenas para o PC do host.
-      </div>
-
-      <form id="pauseRequestForm">
-        <label class="field-label" for="pauseReasonInput">Razão / justificativa</label>
-        <textarea id="pauseReasonInput" maxlength="280" placeholder="Ex: Vou pegar água…" required></textarea>
-
-        <label class="field-label" style="margin-top:12px;">Tempo solicitado</label>
-        <div class="preset-row">
-          <button type="button" class="preset-btn" data-sec="30">30s</button>
-          <button type="button" class="preset-btn active" data-sec="60">1 min</button>
-          <button type="button" class="preset-btn" data-sec="120">2 min</button>
-          <button type="button" class="preset-btn" data-sec="300">5 min</button>
-        </div>
-        <div class="row" style="margin-bottom:14px;">
-          <input id="pauseDurationInput" type="number" min="10" max="3600" value="60" style="max-width:140px;" />
-          <span class="stat-sub">segundos</span>
-        </div>
-
-        <button id="pauseSubmitBtn" class="btn btn-pause btn-block" type="submit" disabled>
-          Enviar Solicitação ao Host
-        </button>
-      </form>
-
-      <div id="myPauseStatus" style="margin-top:12px; display:none;"></div>
-    </div>
+    <button type="button" id="sendPauseBtn" class="send-btn">Enviar ao host</button>
   </div>
 
   <div id="toast" class="toast"></div>
+
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="./js/web-shared.js"></script>
   <script src="./js/web-viewer.js"></script>

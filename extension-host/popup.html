@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      width: 350px;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: #0b0d13;
+      color: #f3f5fa;
+    }
+    .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 1rem; font-weight: 800; }
+    .pill {
+      font-size: 0.74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      background: #1c2233; border: 1px solid rgba(255,255,255,0.1);
+    }
+    .ok { background: rgba(34,197,94,0.18); color: #86efac; border-color: rgba(34,197,94,0.4); }
+    .warn { background: rgba(250,204,21,0.16); color: #fde047; border-color: rgba(250,204,21,0.35); }
+    .off { background: rgba(239,68,68,0.18); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
+    .card {
+      background: #141824; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px; padding: 11px; margin-bottom: 10px;
+    }
+    .label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: .05em; color: #94a3b8; font-weight: 700; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .btn {
+      width: 100%; border: 0; border-radius: 10px; padding: 11px 12px;
+      font: inherit; font-weight: 800; cursor: pointer; color: #fff;
+    }
+    .btn-sm { padding: 7px 10px; font-size: 0.8rem; width: auto; border-radius: 8px; }
+    .btn-start { background: linear-gradient(135deg, #16a34a, #22c55e); color: #052e16; font-size: 1rem; }
+    .btn-stop { background: linear-gradient(135deg, #b91c1c, #ef4444); font-size: 1rem; }
+    .btn-skip { background: #0284c7; }
+    .btn-promax { background: linear-gradient(135deg, #dc2626, #f97316); }
+    .btn-pause { background: #eab308; color: #111827; }
+    .btn-ghost { background: #1c2233; border: 1px solid rgba(255,255,255,0.12); color: #e2e8f0; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .reel { font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; color: #7dd3fc; word-break: break-all; }
+    .bar { height: 8px; background: #0b0d13; border-radius: 999px; overflow: hidden; margin: 6px 0; }
+    .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #818cf8); transition: width .2s; }
+    .req {
+      background: #1a160c; border: 1px solid rgba(250,204,21,0.35);
+      border-radius: 9px; padding: 9px; margin-top: 6px; font-size: 0.82rem;
+    }
+    .reason { margin: 5px 0 8px; padding-left: 8px; border-left: 2px solid #facc15; color: #fef9c3; }
+    .muted { color: #94a3b8; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <h1>Reels Live — HOST</h1>
+    <span id="connPill" class="pill off">Conectando…</span>
+  </div>
+
+  <div class="card">
+    <button id="toggleStreamBtn" class="btn btn-start" type="button">▶ Começar Reels</button>
+    <div id="streamHint" class="muted" style="margin-top:6px; text-align:center;">
+      Os botões ficam ocultos para os espectadores até você iniciar.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label">
+      <span>Reel atual</span>
+      <span id="viewerPill" class="pill">0 assistindo</span>
+    </div>
+    <div id="reelText" class="reel">Abra um Reel no Instagram…</div>
+  </div>
+
+  <div class="card">
+    <div class="label">
+      <span>Votos Skipar (metade)</span>
+      <span id="skipPill" class="pill">0 / 1</span>
+    </div>
+    <div class="bar"><div id="skipBar" class="bar-fill"></div></div>
+    <div class="row" style="margin-top:8px;">
+      <button id="skipNowBtn" class="btn btn-sm btn-skip" type="button" style="flex:1;">⏭ Skipar agora</button>
+      <button id="testPmBtn" class="btn btn-sm btn-promax" type="button" style="flex:1;">🚨 PRO MAX</button>
+      <button id="testPauseBtn" class="btn btn-sm btn-pause" type="button" style="flex:1;">⏸ Pausa</button>
+    </div>
+  </div>
+
+  <div id="activeControlsCard" class="card" style="display:none;">
+    <div class="label"><span id="activeLabel">Ação em andamento</span></div>
+    <div class="row">
+      <button id="stopPmBtn" class="btn btn-sm btn-stop" type="button" style="display:none; flex:1;">Parar PRO MAX</button>
+      <button id="extPauseBtn" class="btn btn-sm btn-ghost" type="button" style="display:none; flex:1;">+30s</button>
+      <button id="stopPauseBtn" class="btn btn-sm btn-stop" type="button" style="display:none; flex:1;">Encerrar Pausa</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label">
+      <span>🔒 Pedidos de Pausa (só Host)</span>
+      <span id="pendingPill" class="pill warn">0</span>
+    </div>
+    <div id="requestsList" class="muted">Nenhum pedido pendente.</div>
+  </div>
+
+  <div class="row">
+    <a href="https://luccadmb.github.io/reels-live-app/overlay.html" target="_blank" class="btn btn-sm btn-ghost" style="flex:1; text-align:center; text-decoration:none;">🖥 Overlay OBS</a>
+    <a href="https://luccadmb.github.io/reels-live-app/" target="_blank" class="btn btn-sm btn-ghost" style="flex:1; text-align:center; text-decoration:none;">📱 App Web</a>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

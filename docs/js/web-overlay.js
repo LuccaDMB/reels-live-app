@@ -8,7 +8,6 @@
   const pauseCountdownPill = el('pauseCountdownPill');
 
   const params = new URLSearchParams(location.search);
-  const room = window.ReelsWeb.normalizeRoom(params.get('room') || localStorage.getItem('reels_web_host_room') || '');
   if (params.get('obs') === '1') audioGate.classList.add('hidden');
 
   audioGate.addEventListener('click', () => {
@@ -16,9 +15,11 @@
     audioGate.classList.add('hidden');
   });
 
-  let lastProMaxSeq = 0;
+  let lastProMaxActive = false;
   let lastPauseActive = false;
   let state = null;
+  let peer = null;
+  let conn = null;
 
   function applyState(payload) {
     if (!payload) return;
@@ -26,15 +27,16 @@
 
     if (payload.proMaxActive) {
       proMaxLayer.classList.add('active');
-      proMaxBy.textContent = `Acionado por ${payload.proMaxBy || 'espectador'}!`;
-      if (payload.proMaxSeq > lastProMaxSeq) {
-        lastProMaxSeq = payload.proMaxSeq;
-        window.ReelsWeb.mountTenorEmbeds(['ovGifAlarm', 'ovGifAlert']);
+      proMaxBy.textContent = 'GEM ALARM — PRO MAX!';
+      if (!lastProMaxActive) {
+        window.ReelsWeb.mountDirectGifs(['ovGifAlarm', 'ovGifAlert']);
         window.ReelsAudio.playAtomicSiren(10);
       }
+      lastProMaxActive = true;
     } else {
       proMaxLayer.classList.remove('active');
-      if (lastProMaxSeq > 0) window.ReelsAudio.stopSiren();
+      if (lastProMaxActive) window.ReelsAudio.stopSiren();
+      lastProMaxActive = false;
     }
 
     if (payload.pauseActive) {
@@ -53,15 +55,28 @@
     }
   }
 
-  if (room) {
-    try {
-      const saved = localStorage.getItem(`reels_web_overlay_${room}`);
-      if (saved) applyState(JSON.parse(saved));
-    } catch {}
-    const channel = new BroadcastChannel(`reels_live_web_${room}`);
-    channel.onmessage = (ev) => applyState(ev.data);
+  // Connect silently to the Host extension PeerJS channel
+  function connect() {
+    if (conn && conn.open) return;
+    if (!peer || peer.destroyed) {
+      peer = new Peer();
+      peer.on('open', openConn);
+      peer.on('error', () => setTimeout(connect, 3500));
+      return;
+    }
+    if (peer.open) openConn();
   }
 
+  function openConn() {
+    conn = peer.connect(window.ReelsWeb.HOST_PEER_ID, { reliable: true });
+    conn.on('open', () => conn.send({ type: 'hello', viewerId: '__overlay_display__' }));
+    conn.on('data', (d) => {
+      if (d?.type === 'state' && d.payload) applyState(d.payload);
+    });
+    conn.on('close', () => setTimeout(connect, 3000));
+  }
+
+  connect();
   setInterval(() => {
     if (!state?.pauseActive || !state.pauseEndsAt) return;
     pauseCountdownPill.textContent = window.ReelsWeb.formatClock((state.pauseEndsAt - Date.now()) / 1000);

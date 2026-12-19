@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Reels Live — Espectador",
+  "version": "2.0.0",
+  "description": "Mostra botões pequenos e translúcidos na direita da tela quando o host está streamando Reels (Skip, PRO MAX e Solicitar Pausa).",
+  "permissions": ["tabs", "storage", "offscreen", "alarms"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["viewer-widget.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Reels Live — Espectador"
+  }
+}

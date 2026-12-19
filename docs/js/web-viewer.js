@@ -1,264 +1,176 @@
 (() => {
   const el = (id) => document.getElementById(id);
-  const viewerIdKey = 'reels_web_viewer_id';
-  const viewerNameKey = 'reels_web_viewer_name';
 
-  let viewerId = localStorage.getItem(viewerIdKey);
+  let viewerId = localStorage.getItem('reels_live_anon_id');
   if (!viewerId) {
     viewerId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).slice(0, 14);
-    localStorage.setItem(viewerIdKey, viewerId);
+    localStorage.setItem('reels_live_anon_id', viewerId);
   }
-  let viewerName = localStorage.getItem(viewerNameKey) || '';
 
-  const connDot = el('connDot');
-  const connStatusText = el('connStatusText');
-  const viewerCountPill = el('viewerCountPill');
-  const roomCodeInput = el('roomCodeInput');
-  const joinRoomBtn = el('joinRoomBtn');
-  const viewerNameInput = el('viewerNameInput');
-  const saveNameBtn = el('saveNameBtn');
-  const reelStatusPill = el('reelStatusPill');
-  const reelMeta = el('reelMeta');
-  const reelLinkWrap = el('reelLinkWrap');
-  const reelLink = el('reelLink');
-  const skipCountLabel = el('skipCountLabel');
-  const skipProgressFill = el('skipProgressFill');
-  const skipVoteBtn = el('skipVoteBtn');
-  const proMaxStatusPill = el('proMaxStatusPill');
-  const proMaxBtn = el('proMaxBtn');
-  const pauseRequestForm = el('pauseRequestForm');
-  const pauseReasonInput = el('pauseReasonInput');
-  const pauseDurationInput = el('pauseDurationInput');
-  const pauseSubmitBtn = el('pauseSubmitBtn');
-  const myPauseStatus = el('myPauseStatus');
-  const pauseActiveBanner = el('pauseActiveBanner');
-  const viewerPauseTimer = el('viewerPauseTimer');
+  const statusDot = el('statusDot');
+  const statusTitle = el('statusTitle');
+  const statusSub = el('statusSub');
+  const reelPill = el('reelPill');
+  const pauseNote = el('pauseNote');
+  const dock = el('dock');
+  const skipBtn = el('skipBtn');
+  const skipSub = el('skipSub');
+  const pmBtn = el('pmBtn');
+  const pmSub = el('pmSub');
+  const pauseBtn = el('pauseBtn');
+  const reelBtn = el('reelBtn');
+  const pausePop = el('pausePop');
+  const pauseReason = el('pauseReason');
+  const sendPauseBtn = el('sendPauseBtn');
   const toastEl = el('toast');
 
-  viewerNameInput.value = viewerName;
-
   let peer = null;
-  let hostConn = null;
+  let conn = null;
+  let selectedSec = 60;
   let lastState = null;
-  let currentRoom = '';
   let lastSkipSeq = 0;
 
   function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2800);
+    showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2600);
   }
 
-  function setConnectedUI(connected, text) {
-    connDot.classList.toggle('offline', !connected);
-    connStatusText.textContent = text;
-    skipVoteBtn.disabled = !connected;
-    proMaxBtn.disabled = !connected;
-    pauseSubmitBtn.disabled = !connected;
-    if (!connected) {
-      proMaxStatusPill.className = 'pill danger';
-      proMaxStatusPill.textContent = 'Offline';
-    }
-  }
-
-  function sendToHost(msg) {
-    if (hostConn && hostConn.open) {
-      hostConn.send({ ...msg, viewerId, name: viewerName || `Viewer-${viewerId.slice(0, 4).toUpperCase()}` });
+  function send(payload) {
+    if (conn && conn.open) {
+      conn.send({ ...payload, viewerId });
       return true;
     }
     return false;
   }
 
-  function renderState(state) {
+  function render(state) {
     lastState = state;
-    const count = state.viewerCount ?? 0;
-    viewerCountPill.textContent = count === 1 ? '1 assistindo' : `${count} assistindo`;
+    const streaming = !!state?.isStreaming;
 
-    if (state.currentReel) {
-      reelStatusPill.className = 'pill ok';
-      reelStatusPill.textContent = 'No ar';
-      reelMeta.textContent = state.currentReel.author
-        ? `Criador: @${state.currentReel.author} • Código: ${state.currentReel.code}`
-        : `Reel atual • Código: ${state.currentReel.code}`;
-      reelLink.href = state.currentReel.url;
-      reelLink.textContent = state.currentReel.url;
-      reelLinkWrap.style.display = 'block';
-    } else {
-      reelStatusPill.className = 'pill';
-      reelStatusPill.textContent = 'Aguardando';
-      reelMeta.textContent = 'O host ainda não informou o link do Reel atual.';
-      reelLinkWrap.style.display = 'none';
+    statusDot.classList.toggle('live', streaming);
+    dock.classList.toggle('active', streaming);
+
+    if (!streaming) {
+      pausePop.classList.remove('open');
+      statusTitle.textContent = 'Aguardando o host…';
+      statusSub.innerHTML = 'Os botões aparecerão no lado direito assim que o host clicar em <strong>Começar Reels</strong>.';
+      reelPill.style.display = 'none';
+      pauseNote.style.display = 'none';
+      return;
     }
 
-    const votes = state.skipVotes ?? 0;
-    const threshold = Math.max(1, state.skipThreshold ?? 1);
-    skipCountLabel.textContent = `${votes} / ${threshold} votos`;
-    skipProgressFill.style.width = `${Math.min(100, (votes / threshold) * 100)}%`;
+    const viewers = state.viewerCount || 0;
+    statusTitle.textContent = 'Reels ao vivo';
+    statusSub.textContent = viewers === 1 ? '1 assistindo • botões ativos na direita' : `${viewers} assistindo • botões ativos na direita`;
 
-    if (state.mySkipVote) {
-      skipVoteBtn.classList.add('voted');
-      skipVoteBtn.textContent = '✓ Voto registrado (clique para cancelar)';
+    if (state.currentReel?.url) {
+      reelPill.href = state.currentReel.url;
+      reelPill.textContent = state.currentReel.author
+        ? `@${state.currentReel.author} — ${state.currentReel.code}`
+        : state.currentReel.url;
+      reelPill.style.display = 'inline-block';
+      reelBtn.href = state.currentReel.url;
+      reelBtn.style.display = 'flex';
     } else {
-      skipVoteBtn.classList.remove('voted');
-      skipVoteBtn.textContent = '⏭ Votar para Skipar Reels';
+      reelPill.style.display = 'none';
+      reelBtn.style.display = 'none';
     }
+
+    const votes = state.skipVotes || 0;
+    const th = Math.max(1, state.skipThreshold || 1);
+    skipSub.textContent = `${votes}/${th}`;
+    skipBtn.classList.toggle('voted', !!state.mySkipVote);
 
     if (state.lastSkipSeq && state.lastSkipSeq > lastSkipSeq) {
-      if (lastSkipSeq > 0) showToast('⏭ Metade votou! Skipando o Reel!');
+      if (lastSkipSeq > 0) showToast('⏭ Pulando para o próximo Reel!');
       lastSkipSeq = state.lastSkipSeq;
     }
 
-    const cd = state.proMaxCooldownRemaining ?? 0;
-    if (state.proMaxActive) {
-      proMaxBtn.disabled = true;
-      proMaxStatusPill.className = 'pill warn';
-      proMaxStatusPill.textContent = 'TOCANDO!';
-    } else if (cd > 0) {
-      proMaxBtn.disabled = true;
-      proMaxStatusPill.className = 'pill warn';
-      proMaxStatusPill.textContent = `Recarga: ${cd}s`;
-    } else {
-      proMaxBtn.disabled = !(hostConn && hostConn.open);
-      proMaxStatusPill.className = 'pill danger';
-      proMaxStatusPill.textContent = 'Pronto';
-    }
+    const cd = state.proMaxCooldownRemaining || 0;
+    pmSub.textContent = state.proMaxActive ? '!' : (cd > 0 ? `${cd}s` : 'PRO');
 
     if (state.pauseActive && state.pauseEndsAt) {
-      pauseActiveBanner.style.display = 'block';
+      pauseNote.style.display = 'inline-block';
       updateTimer();
     } else {
-      pauseActiveBanner.style.display = 'none';
+      pauseNote.style.display = 'none';
     }
 
-    if (state.myPauseStatus) {
-      myPauseStatus.style.display = 'block';
-      const map = {
-        pending: ['pill warn', '⏳ Solicitação aguardando o host…'],
-        approved: ['pill ok', '✅ Pausa aprovada pelo host!'],
-        rejected: ['pill danger', '✕ Solicitação recusada pelo host.']
-      };
-      const [cls, txt] = map[state.myPauseStatus] || ['pill', state.myPauseStatus];
-      myPauseStatus.innerHTML = `<span class="${cls}">${txt}</span>`;
+    if (state.myPauseStatus === 'approved' && render._lastPauseStatus === 'pending') {
+      showToast('✅ Pausa aprovada pelo host!');
+    } else if (state.myPauseStatus === 'rejected' && render._lastPauseStatus === 'pending') {
+      showToast('✕ Pedido de pausa recusado.');
     }
+    render._lastPauseStatus = state.myPauseStatus;
   }
 
   function updateTimer() {
     if (!lastState?.pauseActive || !lastState.pauseEndsAt) return;
     const rem = (lastState.pauseEndsAt - Date.now()) / 1000;
-    viewerPauseTimer.textContent = window.ReelsWeb.formatClock(rem);
+    pauseNote.textContent = `⏸ PAUSA NOS REELS — ${window.ReelsWeb.formatClock(rem)}`;
   }
 
-  function connectToRoom(rawRoom) {
-    const room = window.ReelsWeb.normalizeRoom(rawRoom);
-    if (!room) {
-      showToast('Digite um código de sala válido.');
+  function connect() {
+    if (conn && conn.open) return;
+    if (!peer || peer.destroyed) {
+      peer = new Peer();
+      peer.on('open', openConn);
+      peer.on('error', () => setTimeout(connect, 3500));
+      peer.on('disconnected', () => setTimeout(connect, 3500));
       return;
     }
-    currentRoom = room;
-    roomCodeInput.value = room;
+    if (peer.open) openConn();
+  }
 
-    // Update URL cleanly without reloading
-    const url = new URL(location.href);
-    url.searchParams.set('room', room);
-    history.replaceState({}, '', url.toString());
-
-    if (hostConn) {
-      try { hostConn.close(); } catch {}
-      hostConn = null;
-    }
-    if (peer) {
-      try { peer.destroy(); } catch {}
-      peer = null;
-    }
-
-    setConnectedUI(false, `Conectando à sala ${room}…`);
-    peer = new Peer();
-
-    peer.on('open', () => {
-      const targetId = window.ReelsWeb.PEER_PREFIX + room;
-      hostConn = peer.connect(targetId, { reliable: true });
-
-      hostConn.on('open', () => {
-        setConnectedUI(true, `Conectado à sala ${room}!`);
-        sendToHost({ type: 'hello' });
-      });
-
-      hostConn.on('data', (data) => {
-        if (data?.type === 'state') {
-          renderState(data.payload);
-        } else if (data?.type === 'toast') {
-          showToast(data.message);
-        }
-      });
-
-      hostConn.on('close', () => {
-        setConnectedUI(false, `Desconectado da sala ${room}. O host pode ter fechado a página.`);
-      });
-
-      hostConn.on('error', () => {
-        setConnectedUI(false, `Erro ao conectar à sala ${room}. Verifique o código.`);
-      });
+  function openConn() {
+    if (!peer || !peer.open) return;
+    try { if (conn) conn.close(); } catch {}
+    conn = peer.connect(window.ReelsWeb.HOST_PEER_ID, { reliable: true });
+    conn.on('open', () => send({ type: 'hello' }));
+    conn.on('data', (d) => {
+      if (d?.type === 'state' && d.payload) render(d.payload);
+      else if (d?.type === 'toast' && d.message) showToast(d.message);
     });
-
-    peer.on('error', (err) => {
-      setConnectedUI(false, `Sala ${room} indisponível (${err.type || 'erro'}).`);
+    conn.on('close', () => {
+      render({ isStreaming: false });
+      setTimeout(connect, 3000);
+    });
+    conn.on('error', () => {
+      render({ isStreaming: false });
+      setTimeout(connect, 3500);
     });
   }
 
-  joinRoomBtn.addEventListener('click', () => connectToRoom(roomCodeInput.value));
-  roomCodeInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') connectToRoom(roomCodeInput.value);
+  skipBtn.addEventListener('click', () => send({ type: 'skip_vote' }));
+  pmBtn.addEventListener('click', () => {
+    if (send({ type: 'pro_max' })) showToast('🚨 PRO MAX acionado!');
   });
+  pauseBtn.addEventListener('click', () => pausePop.classList.toggle('open'));
 
-  saveNameBtn.addEventListener('click', () => {
-    viewerName = viewerNameInput.value.trim().slice(0, 28);
-    localStorage.setItem(viewerNameKey, viewerName);
-    sendToHost({ type: 'hello' });
-    showToast('Nome salvo!');
-  });
-
-  skipVoteBtn.addEventListener('click', () => {
-    if (!sendToHost({ type: 'skip_vote' })) showToast('Conecte-se à sala primeiro.');
-  });
-
-  proMaxBtn.addEventListener('click', () => {
-    if (!sendToHost({ type: 'pro_max' })) showToast('Conecte-se à sala primeiro.');
-  });
-
-  document.querySelectorAll('.preset-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.preset-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      pauseDurationInput.value = btn.dataset.sec;
+  document.querySelectorAll('.chip').forEach((c) => {
+    c.addEventListener('click', () => {
+      document.querySelectorAll('.chip').forEach((x) => x.classList.remove('active'));
+      c.classList.add('active');
+      selectedSec = parseInt(c.dataset.s, 10) || 60;
     });
   });
 
-  pauseRequestForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const reason = pauseReasonInput.value.trim();
-    const durationSeconds = parseInt(pauseDurationInput.value, 10) || 60;
-    if (!reason) {
-      showToast('Escreva a razão da pausa.');
-      return;
-    }
-    if (sendToHost({ type: 'pause_request', reason, durationSeconds })) {
-      pauseReasonInput.value = '';
-      showToast('Solicitação enviada apenas para o host!');
-    } else {
-      showToast('Conecte-se à sala primeiro.');
+  sendPauseBtn.addEventListener('click', () => {
+    const reason = pauseReason.value.trim();
+    if (!reason) { showToast('Escreva o motivo.'); return; }
+    if (send({ type: 'pause_request', reason, durationSeconds: selectedSec })) {
+      pauseReason.value = '';
+      pausePop.classList.remove('open');
+      showToast('Pedido enviado só ao host!');
     }
   });
 
-  // Auto-join from URL ?room=XXXX
-  const params = new URLSearchParams(location.search);
-  const urlRoom = params.get('room');
-  if (urlRoom) {
-    connectToRoom(urlRoom);
-  }
-
-  setInterval(updateTimer, 500);
+  connect();
   setInterval(() => {
-    if (hostConn && hostConn.open) sendToHost({ type: 'ping' });
+    if (conn && conn.open) send({ type: 'ping' });
+    else connect();
   }, 6000);
+  setInterval(updateTimer, 500);
 })();

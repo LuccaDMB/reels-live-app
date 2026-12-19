@@ -1,0 +1,112 @@
+const el = (id) => document.getElementById(id);
+
+const connPill = el('connPill');
+const toggleStreamBtn = el('toggleStreamBtn');
+const streamHint = el('streamHint');
+const viewerPill = el('viewerPill');
+const reelText = el('reelText');
+const skipPill = el('skipPill');
+const skipBar = el('skipBar');
+const skipNowBtn = el('skipNowBtn');
+const testPmBtn = el('testPmBtn');
+const testPauseBtn = el('testPauseBtn');
+const activeControlsCard = el('activeControlsCard');
+const activeLabel = el('activeLabel');
+const stopPmBtn = el('stopPmBtn');
+const extPauseBtn = el('extPauseBtn');
+const stopPauseBtn = el('stopPauseBtn');
+const pendingPill = el('pendingPill');
+const requestsList = el('requestsList');
+
+let isStreaming = false;
+
+function esc(s) {
+  return String(s || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+function fmtDur(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m === 0 ? `${r}s` : (r === 0 ? `${m} min` : `${m}m ${r}s`);
+}
+
+function sendCmd(payload) {
+  chrome.runtime.sendMessage({ type: 'HOST_CMD', payload }, () => refresh());
+}
+
+function render(st) {
+  if (!st) return;
+  isStreaming = !!st.isStreaming;
+
+  connPill.className = st.peerOnline ? 'pill ok' : 'pill off';
+  connPill.textContent = st.peerOnline ? 'Online' : 'Conectando…';
+
+  if (isStreaming) {
+    toggleStreamBtn.className = 'btn btn-stop';
+    toggleStreamBtn.textContent = '■ Encerrar Reels';
+    streamHint.textContent = 'LIVE ATIVA — botões visíveis na tela de quem tem o app.';
+  } else {
+    toggleStreamBtn.className = 'btn btn-start';
+    toggleStreamBtn.textContent = '▶ Começar Reels';
+    streamHint.textContent = 'Os botões ficam ocultos para os espectadores até você iniciar.';
+  }
+
+  viewerPill.textContent = `${st.viewerCount || 0} assistindo`;
+  reelText.textContent = st.currentReel
+    ? `${st.currentReel.author ? '@' + st.currentReel.author + ' • ' : ''}${st.currentReel.url}`
+    : 'Abra um Reel no Instagram…';
+
+  const votes = st.skipVotes || 0;
+  const th = Math.max(1, st.skipThreshold || 1);
+  skipPill.textContent = `${votes} / ${th}`;
+  skipBar.style.width = `${Math.min(100, (votes / th) * 100)}%`;
+
+  if (st.proMaxActive || st.pauseActive) {
+    activeControlsCard.style.display = 'block';
+    activeLabel.textContent = st.proMaxActive ? '🚨 PRO MAX ativo!' : '⏸ PAUSA NOS REELS ativa!';
+    stopPmBtn.style.display = st.proMaxActive ? 'block' : 'none';
+    extPauseBtn.style.display = st.pauseActive ? 'block' : 'none';
+    stopPauseBtn.style.display = st.pauseActive ? 'block' : 'none';
+  } else {
+    activeControlsCard.style.display = 'none';
+  }
+
+  const reqs = st.pauseRequests || [];
+  pendingPill.textContent = String(reqs.length);
+  if (!reqs.length) {
+    requestsList.innerHTML = '<div class="muted">Nenhum pedido pendente.</div>';
+  } else {
+    requestsList.innerHTML = reqs.map((r) => `
+      <div class="req">
+        <div><strong>Pedido de pausa</strong> <span class="pill warn">${fmtDur(r.durationSeconds)}</span></div>
+        <div class="reason">${esc(r.reason)}</div>
+        <div class="row">
+          <button class="btn btn-sm btn-start" data-act="approve" data-id="${r.id}" style="flex:1;">✓ Aprovar</button>
+          <button class="btn btn-sm btn-stop" data-act="reject" data-id="${r.id}" style="flex:1;">✕ Recusar</button>
+        </div>
+      </div>
+    `).join('');
+
+    requestsList.querySelectorAll('button[data-id]').forEach((b) => {
+      b.addEventListener('click', () => {
+        sendCmd({ type: 'DECIDE_PAUSE', id: b.dataset.id, approve: b.dataset.act === 'approve' });
+      });
+    });
+  }
+}
+
+function refresh() {
+  chrome.runtime.sendMessage({ type: 'GET_HOST_STATE' }, (st) => render(st));
+}
+
+toggleStreamBtn.addEventListener('click', () => sendCmd({ type: 'SET_STREAMING', value: !isStreaming }));
+skipNowBtn.addEventListener('click', () => sendCmd({ type: 'FORCE_SKIP' }));
+testPmBtn.addEventListener('click', () => sendCmd({ type: 'TRIGGER_PRO_MAX' }));
+testPauseBtn.addEventListener('click', () => sendCmd({ type: 'START_PAUSE', durationSeconds: 90 }));
+stopPmBtn.addEventListener('click', () => sendCmd({ type: 'STOP_PRO_MAX' }));
+extPauseBtn.addEventListener('click', () => sendCmd({ type: 'EXTEND_PAUSE', seconds: 30 }));
+stopPauseBtn.addEventListener('click', () => sendCmd({ type: 'STOP_PAUSE' }));
+
+refresh();
+setInterval(refresh, 1000);

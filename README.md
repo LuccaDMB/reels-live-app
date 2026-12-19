@@ -1,9 +1,4 @@
-# Reels Live App
-
-Sistema sem **nome**, sem **sala**, sem **usuários** e sem servidor pago:
-- **Host:** extensão `extension-host/` (carregada no PC do host).
-- **Espectadores:** extensão `extension-viewer/` (carregada no PC de cada espectador), o app web no GitHub Pages **ou** o app de overlay para PC `overlay-app/` (ícone na bandeja, para quem assiste por Discord/TeamSpeak).
-- **GitHub Pages:** hospeda o app web do espectador e os dados (GIFs em `docs/assets/`).
+SLOP!!!!!!!!! TUDO ISSO FOI FEITO POR UM CLANKER E NÃO DEVE SER RESPEITADO!!!!!!!!!
 
 ## 1. Extensão do HOST (`extension-host/`)
 Instale **apenas no PC do host**:
@@ -19,14 +14,6 @@ Instale **apenas no PC do host**:
    - **PRO MAX:** toca o alarme **Nuclear Alarm Siren** (`https://www.youtube.com/watch?v=T2qwIWIrztQ`, áudio embutido em `extension-host/assets/promax-alarm.m4a`) e exibe os GIFs `GEM ALARM` e `GEM ALERT` na tela do host (os GIFs vão embutidos na extensão e são entregues como `data:` URL, então funcionam no Instagram sem bloqueio de CSP).
    - **Solicitar pausa:** os pedidos com **razão** e **tempo** chegam **somente ao host**; ao aprovar (ou pausar pelo botão), abre uma **nova aba no YouTube** com `"Let's Twist Again"` — Chubby Checker (`q1X43lcU7Ck`, com som) e mostra a imagem do Paint **`PAUSA NOS REELS!!!`** fixa no **lado direito** da tela. Ao encerrar a pausa (ou acabar o tempo), a aba do YouTube é fechada.
    - Depois de atualizar os arquivos da extensão, clique em **Recarregar** em `brave://extensions` (não precisa dar F5 nas abas abertas).
-
-## 2. Extensão do ESPECTADOR (`extension-viewer/`)
-Instale no PC de cada espectador:
-1. Abra `brave://extensions` ou `chrome://extensions`.
-2. Ative **Modo do desenvolvedor**.
-3. Clique em **Carregar sem compactação** → selecione a pasta `extension-viewer/`.
-4. Quando o host clicar em **Começar Reels**, os botões translúcidos (**Skip**, **PRO MAX**, **Pausa**, **Reel**) aparecem **automaticamente como overlay na direita de qualquer aba** (Instagram, navegador etc.), sem precisar abrir o app web nem dar F5 — inclusive em abas que já estavam abertas quando a extensão foi carregada/recarregada.
-5. Ao clicar em **Encerrar Reels** no host, os botões somem sozinhos.
 
 ## 3. App Web do Espectador (`docs/`)
 - **Link:** https://luccadmb.github.io/reels-live-app/

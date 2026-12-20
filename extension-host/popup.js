@@ -18,6 +18,11 @@ const extPauseBtn = el('extPauseBtn');
 const stopPauseBtn = el('stopPauseBtn');
 const pendingPill = el('pendingPill');
 const requestsList = el('requestsList');
+const ghToken = el('ghToken');
+const ghSaveBtn = el('ghSaveBtn');
+const ghClearBtn = el('ghClearBtn');
+const ghPill = el('ghPill');
+const ghStatus = el('ghStatus');
 
 let isStreaming = false;
 
@@ -118,6 +123,47 @@ testPauseBtn.addEventListener('click', () => sendCmd({ type: 'START_PAUSE', dura
 stopPmBtn.addEventListener('click', () => sendCmd({ type: 'STOP_PRO_MAX' }));
 extPauseBtn.addEventListener('click', () => sendCmd({ type: 'EXTEND_PAUSE', seconds: 30 }));
 stopPauseBtn.addEventListener('click', () => sendCmd({ type: 'STOP_PAUSE' }));
+
+function renderGhState(token, lastResult) {
+  const hasToken = !!String(token || '').trim();
+  ghPill.textContent = hasToken ? 'token salvo' : 'sem token';
+  ghPill.className = hasToken ? 'pill ok' : 'pill off';
+  if (lastResult && lastResult.message) {
+    const when = lastResult.at ? new Date(lastResult.at).toLocaleTimeString('pt-BR') : '';
+    ghStatus.textContent = `${lastResult.ok ? '✓' : '✕'} ${lastResult.message}${when ? ` (${when})` : ''}`;
+    ghStatus.style.color = lastResult.ok ? '#86efac' : '#fca5a5';
+  }
+}
+
+chrome.storage.local.get(['githubToken', 'lastTopReelsPublish'], (res) => {
+  if (res.githubToken) ghToken.value = res.githubToken;
+  renderGhState(res.githubToken, res.lastTopReelsPublish);
+});
+
+ghSaveBtn.addEventListener('click', () => {
+  const token = ghToken.value.trim();
+  chrome.storage.local.set({ githubToken: token }, () => {
+    renderGhState(token, null);
+    ghStatus.style.color = token ? '#86efac' : '#94a3b8';
+    ghStatus.textContent = token ? '✓ Token salvo localmente neste navegador.' : 'Token removido.';
+  });
+});
+
+ghClearBtn.addEventListener('click', () => {
+  ghToken.value = '';
+  chrome.storage.local.set({ githubToken: '' }, () => {
+    renderGhState('', null);
+    ghStatus.style.color = '#94a3b8';
+    ghStatus.textContent = 'Token removido.';
+  });
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.lastTopReelsPublish) return;
+  chrome.storage.local.get(['githubToken'], (res) => {
+    renderGhState(res.githubToken, changes.lastTopReelsPublish.newValue);
+  });
+});
 
 refresh();
 setInterval(refresh, 1000);

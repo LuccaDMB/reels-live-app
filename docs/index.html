@@ -57,8 +57,16 @@
       color: #94a3b8;
       line-height: 1.5;
     }
-    .reel-embed {
+    .reel-stage {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       margin-top: 6px;
+      max-width: 100%;
+    }
+    .reel-stage.show { display: flex; }
+    .reel-embed {
       width: min(360px, 92vw);
       height: min(640px, 68vh);
       min-height: 380px;
@@ -67,7 +75,6 @@
       border: 1px solid rgba(255,255,255,0.14);
       background: #fff;
       box-shadow: 0 18px 50px rgba(0,0,0,0.45);
-      display: none;
     }
     .reel-embed iframe {
       width: 100%;
@@ -76,6 +83,31 @@
       display: block;
       background: #fff;
     }
+    .reel-stars {
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: center;
+      gap: 2px;
+      flex: none;
+    }
+    .star-btn {
+      border: 0;
+      background: transparent;
+      color: rgba(255,255,255,0.26);
+      font-size: 30px;
+      line-height: 1;
+      padding: 2px;
+      margin: 0;
+      cursor: pointer;
+      transition: transform .1s ease, color .12s ease, text-shadow .12s ease;
+    }
+    .star-btn.lit,
+    .star-btn.preview {
+      color: #facc15;
+      text-shadow: 0 0 10px rgba(250,204,21,0.45);
+    }
+    .star-btn:hover { transform: scale(1.12); }
+    .star-btn:active { transform: scale(0.95); }
     .pause-note {
       margin-top: 4px;
       padding: 8px 16px;
@@ -266,6 +298,9 @@
       .big-btn { min-height: 112px; padding: 16px; flex-direction: row; justify-content: flex-start; text-align: left; gap: 14px; flex-wrap: wrap; }
       .big-btn .big-label { flex: 1; }
       .big-btn .big-sub { flex-basis: 100%; padding-left: 58px; margin-top: -10px; }
+      .reel-stage { flex-direction: column; gap: 4px; }
+      .reel-stars { flex-direction: row; }
+      .star-btn { font-size: 28px; padding: 2px 4px; }
     }
   </style>
 </head>
@@ -277,8 +312,17 @@
       <p id="statusSub" class="wait-sub">
         Os botões aparecerão aqui assim que o host clicar em <strong>Começar Reels</strong>.
       </p>
-      <div id="reelEmbed" class="reel-embed">
-        <iframe id="reelIframe" title="Reel atual" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>
+      <div id="reelStage" class="reel-stage">
+        <div id="reelEmbed" class="reel-embed">
+          <iframe id="reelIframe" title="Reel atual" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>
+        </div>
+        <div id="reelStars" class="reel-stars" role="group" aria-label="Avaliar o Reel de 1 a 5 estrelas">
+          <button type="button" class="star-btn" data-score="1" title="1 estrela" aria-label="1 estrela">★</button>
+          <button type="button" class="star-btn" data-score="2" title="2 estrelas" aria-label="2 estrelas">★</button>
+          <button type="button" class="star-btn" data-score="3" title="3 estrelas" aria-label="3 estrelas">★</button>
+          <button type="button" class="star-btn" data-score="4" title="4 estrelas" aria-label="4 estrelas">★</button>
+          <button type="button" class="star-btn" data-score="5" title="5 estrelas" aria-label="5 estrelas">★</button>
+        </div>
       </div>
       <div id="pauseNote" class="pause-note"></div>
     </section>

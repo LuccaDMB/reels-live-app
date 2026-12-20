@@ -10,8 +10,10 @@
   const statusDot = el('statusDot');
   const statusTitle = el('statusTitle');
   const statusSub = el('statusSub');
+  const reelStage = el('reelStage');
   const reelEmbed = el('reelEmbed');
   const reelIframe = el('reelIframe');
+  const reelStars = el('reelStars');
   const pauseNote = el('pauseNote');
   const dock = el('dock');
   const skipBtn = el('skipBtn');
@@ -72,7 +74,7 @@
   }
 
   function hideReelEmbed() {
-    reelEmbed.style.display = 'none';
+    reelStage.classList.remove('show');
     if (reelIframe.dataset.src) {
       reelIframe.dataset.src = '';
       reelIframe.src = 'about:blank';
@@ -89,12 +91,38 @@
       reelIframe.dataset.src = url;
       reelIframe.src = url;
     }
-    reelEmbed.style.display = 'block';
+    reelStage.classList.add('show');
   }
+
+  const starButtons = Array.from(reelStars.querySelectorAll('.star-btn'));
+
+  function paintStars(score) {
+    const n = Math.max(0, Math.min(5, parseInt(score, 10) || 0));
+    starButtons.forEach((btn) => {
+      btn.classList.toggle('lit', parseInt(btn.dataset.score, 10) <= n);
+    });
+  }
+
+  function previewStars(score) {
+    const n = Math.max(0, Math.min(5, parseInt(score, 10) || 0));
+    starButtons.forEach((btn) => {
+      btn.classList.toggle('preview', parseInt(btn.dataset.score, 10) <= n);
+    });
+  }
+
+  starButtons.forEach((btn) => {
+    const score = parseInt(btn.dataset.score, 10) || 0;
+    btn.addEventListener('mouseenter', () => previewStars(score));
+    btn.addEventListener('mouseleave', () => previewStars(0));
+    btn.addEventListener('click', () => {
+      if (!send({ type: 'rate_reel', score })) showToast('Sem conexão com o host.');
+    });
+  });
 
   function render(state) {
     lastState = state;
     const streaming = !!state?.isStreaming;
+    paintStars(streaming ? state?.myRating : 0);
 
     statusDot.classList.toggle('live', streaming);
     dock.classList.toggle('active', streaming);

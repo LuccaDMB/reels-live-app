@@ -101,6 +101,22 @@
     <div id="requestsList" class="muted">Nenhum pedido pendente.</div>
   </div>
 
+  <div class="card">
+    <div class="label">
+      <span>Ranking no GitHub</span>
+      <span id="ghPill" class="pill off">sem token</span>
+    </div>
+    <div class="muted" style="margin-bottom:6px; line-height:1.4;">
+      Token fine-grained com <strong>Contents: Read and write</strong> só no repositório <code>LuccaDMB/reels-live-app</code>. Usado para commitar <code>docs/melhores.json</code> ao encerrar a live.
+    </div>
+    <input id="ghToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" style="width:100%; padding:8px 9px; border-radius:8px; border:1px solid rgba(255,255,255,0.16); background:rgba(255,255,255,0.06); color:#fff; font:inherit; font-size:0.78rem; outline:none; margin-bottom:6px;">
+    <div class="row">
+      <button id="ghSaveBtn" class="btn btn-sm btn-ghost" type="button" style="flex:1;">Salvar token</button>
+      <button id="ghClearBtn" class="btn btn-sm btn-ghost" type="button" style="flex:1;">Limpar</button>
+    </div>
+    <div id="ghStatus" class="muted" style="margin-top:6px; line-height:1.4;"></div>
+  </div>
+
   <div class="row">
     <a href="https://luccadmb.github.io/reels-live-app/" target="_blank" class="btn btn-sm btn-ghost" style="flex:1; text-align:center; text-decoration:none;">📱 App do Espectador</a>
   </div>

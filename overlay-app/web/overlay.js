@@ -24,11 +24,33 @@
   const bPm = $('bPm');
   const pmSub = $('pmSub');
   const bPause = $('bPause');
+  const bRate = $('bRate');
+  const rateSub = $('rateSub');
+  const rPanel = $('rPanel');
   const bReel = $('bReel');
   const pPanel = $('pPanel');
   const pReason = $('pReason');
   const pSend = $('pSend');
   const toast = $('toast');
+
+  function overlayStarEls() {
+    return Array.from(document.querySelectorAll('.rate-star'));
+  }
+
+  function paintOverlayStars(score) {
+    const n = Math.max(0, Math.min(5, parseInt(score, 10) || 0));
+    overlayStarEls().forEach((btn) => {
+      btn.classList.toggle('lit', parseInt(btn.dataset.score, 10) <= n);
+      btn.classList.remove('preview');
+    });
+  }
+
+  function previewOverlayStars(score) {
+    const n = Math.max(0, Math.min(5, parseInt(score, 10) || 0));
+    overlayStarEls().forEach((btn) => {
+      btn.classList.toggle('preview', parseInt(btn.dataset.score, 10) <= n);
+    });
+  }
 
   let peer = null;
   let conn = null;
@@ -36,6 +58,7 @@
   let latestState = { isStreaming: false };
   let reconnectTimer = null;
   let pauseOpen = false;
+  let rateOpen = false;
   let selectedSec = 60;
   let toastTimer = null;
   let hiddenByUser = false;
@@ -184,6 +207,8 @@
       skipSub.textContent = `${latestState.skipVotes || 0}/${Math.max(1, latestState.skipThreshold || 1)}`;
       const cd = latestState.proMaxCooldownRemaining || 0;
       pmSub.textContent = latestState.proMaxActive ? '!' : (cd > 0 ? `${cd}s` : 'PRO');
+      rateSub.textContent = latestState.myRating ? `${latestState.myRating}/5` : 'NOTA';
+      paintOverlayStars(latestState.myRating || 0);
       const url = latestState.currentReel && latestState.currentReel.url;
       bReel.style.display = url ? 'flex' : 'none';
     } else {
@@ -203,9 +228,14 @@
   }
 
   function closePanel() {
-    if (!pauseOpen) return;
-    pauseOpen = false;
-    pPanel.classList.remove('open');
+    if (pauseOpen) {
+      pauseOpen = false;
+      pPanel.classList.remove('open');
+    }
+    if (rateOpen) {
+      rateOpen = false;
+      rPanel.classList.remove('open');
+    }
   }
 
   function collectRects() {
@@ -229,8 +259,10 @@
     add(bSkip, 2, 13);
     add(bPm, 2, 13);
     add(bPause, 2, 13);
+    add(bRate, 2, 13);
     if (bReel.style.display !== 'none') add(bReel, 2, 13);
     if (pPanel.classList.contains('open')) add(pPanel, 2, 13);
+    if (rPanel.classList.contains('open')) add(rPanel, 2, 13);
     if (toast.classList.contains('show')) add(toast, 2, 8);
     return out;
   }
@@ -265,11 +297,34 @@
 
   bPause.addEventListener('click', () => {
     pauseOpen = !pauseOpen;
+    rateOpen = false;
+    rPanel.classList.remove('open');
     pPanel.classList.toggle('open', pauseOpen);
     syncRegion();
     if (pauseOpen) {
       setTimeout(() => { try { pReason.focus(); } catch {} }, 30);
     }
+  });
+
+  bRate.addEventListener('click', () => {
+    rateOpen = !rateOpen;
+    pauseOpen = false;
+    pPanel.classList.remove('open');
+    rPanel.classList.toggle('open', rateOpen);
+    syncRegion();
+  });
+
+  overlayStarEls().forEach((btn) => {
+    const score = parseInt(btn.dataset.score, 10) || 0;
+    btn.addEventListener('mouseenter', () => previewOverlayStars(score));
+    btn.addEventListener('mouseleave', () => previewOverlayStars(0));
+    btn.addEventListener('click', () => {
+      if (!sendToHost({ type: 'rate_reel', score })) { showToast('Sem conexão com o host.'); return; }
+      rateOpen = false;
+      rPanel.classList.remove('open');
+      try { bRate.blur(); } catch {}
+      syncRegion();
+    });
   });
 
   document.querySelectorAll('.chip').forEach((ch) => {
@@ -313,9 +368,11 @@
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && pauseOpen) {
+    if (e.key === 'Escape' && (pauseOpen || rateOpen)) {
       pauseOpen = false;
+      rateOpen = false;
       pPanel.classList.remove('open');
+      rPanel.classList.remove('open');
       syncRegion();
     }
   });

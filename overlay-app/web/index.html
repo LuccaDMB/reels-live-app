@@ -22,6 +22,9 @@
     <button class="btn pause" id="bPause" type="button" title="Solicitar pausa">
       <span>⏸</span><span class="sub">PAUSA</span>
     </button>
+    <button class="btn rate" id="bRate" type="button" title="Avaliar o Reel (1 a 5 estrelas)">
+      <span>⭐</span><span class="sub" id="rateSub">NOTA</span>
+    </button>
     <button class="btn reel" id="bReel" type="button" title="Clique: abrir no navegador • Clique direito: copiar link" style="display:none;">
       <span>🔗</span><span class="sub">REEL</span>
     </button>
@@ -36,6 +39,16 @@
         <button type="button" class="chip" data-s="300">5m</button>
       </div>
       <button type="button" class="send" id="pSend">Enviar ao host</button>
+    </div>
+    <div class="panel rate-panel" id="rPanel">
+      <div class="p-title">Avaliar o Reel (1 a 5)</div>
+      <div class="rate-stars" id="rStars">
+        <button type="button" class="rate-star" data-score="1" title="1 estrela" aria-label="1 estrela">★</button>
+        <button type="button" class="rate-star" data-score="2" title="2 estrelas" aria-label="2 estrelas">★</button>
+        <button type="button" class="rate-star" data-score="3" title="3 estrelas" aria-label="3 estrelas">★</button>
+        <button type="button" class="rate-star" data-score="4" title="4 estrelas" aria-label="4 estrelas">★</button>
+        <button type="button" class="rate-star" data-score="5" title="5 estrelas" aria-label="5 estrelas">★</button>
+      </div>
     </div>
     <div class="toast" id="toast"></div>
   </div>

@@ -8,8 +8,28 @@
   let hostEl = null;
   let shadow = null;
   let pauseOpen = false;
+  let rateOpen = false;
   let selectedSec = 60;
   let toastTimer = null;
+
+  function rateStarEls() {
+    return shadow ? Array.from(shadow.querySelectorAll('.rate-star')) : [];
+  }
+
+  function paintRateStars(score) {
+    const n = Math.max(0, Math.min(5, parseInt(score, 10) || 0));
+    rateStarEls().forEach((btn) => {
+      btn.classList.toggle('lit', parseInt(btn.dataset.score, 10) <= n);
+      btn.classList.remove('preview');
+    });
+  }
+
+  function previewRateStars(score) {
+    const n = Math.max(0, Math.min(5, parseInt(score, 10) || 0));
+    rateStarEls().forEach((btn) => {
+      btn.classList.toggle('preview', parseInt(btn.dataset.score, 10) <= n);
+    });
+  }
 
   function ensureUI() {
     if (hostEl && document.documentElement.contains(hostEl)) return;
@@ -37,6 +57,7 @@
         .btn.skip.voted { background: rgba(16, 185, 129, 0.65); border-color: rgba(110,231,183,0.6); opacity: 0.95; }
         .btn.promax:hover { background: rgba(220, 38, 38, 0.85); border-color: rgba(254,202,202,0.7); }
         .btn.pause:hover { background: rgba(234, 179, 8, 0.85); color: #111; }
+        .btn.rate:hover { background: rgba(234, 179, 8, 0.85); color: #111; }
         .sub { font-size: 9px; font-weight: 800; margin-top: 2px; opacity: 0.9; letter-spacing: 0; }
         .panel {
           position: absolute; right: 54px; top: 50%; transform: translateY(-50%);
@@ -48,6 +69,15 @@
           display: none;
         }
         .panel.open { display: block; }
+        .rate-panel { width: 210px; text-align: center; }
+        .rate-stars { display: flex; justify-content: center; gap: 4px; }
+        .rate-star {
+          border: 0; background: transparent; color: rgba(255,255,255,0.28);
+          font-size: 26px; line-height: 1; padding: 2px; cursor: pointer;
+          transition: transform .1s ease, color .12s ease;
+        }
+        .rate-star.lit, .rate-star.preview { color: #facc15; }
+        .rate-star:hover { transform: scale(1.15); }
         .p-title { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #fde047; margin-bottom: 6px; letter-spacing: .04em; }
         textarea {
           width: 100%; height: 54px; resize: none; border-radius: 8px;
@@ -84,6 +114,9 @@
         <button class="btn pause" id="bPause" title="Solicitar pausa">
           <span>⏸</span><span class="sub">PAUSA</span>
         </button>
+        <button class="btn rate" id="bRate" title="Avaliar o Reel (1 a 5 estrelas)">
+          <span>⭐</span><span class="sub" id="rateSub">NOTA</span>
+        </button>
         <a class="btn" id="bReel" title="Abrir Reel atual" target="_blank" rel="noopener noreferrer" style="display:none; text-decoration:none;">
           <span>🔗</span><span class="sub">REEL</span>
         </a>
@@ -98,6 +131,16 @@
             <button type="button" class="chip" data-s="300">5m</button>
           </div>
           <button type="button" class="send" id="pSend">Enviar ao host</button>
+        </div>
+        <div class="panel rate-panel" id="rPanel">
+          <div class="p-title">Avaliar o Reel (1 a 5)</div>
+          <div class="rate-stars" id="rStars">
+            <button type="button" class="rate-star" data-score="1" title="1 estrela" aria-label="1 estrela">★</button>
+            <button type="button" class="rate-star" data-score="2" title="2 estrelas" aria-label="2 estrelas">★</button>
+            <button type="button" class="rate-star" data-score="3" title="3 estrelas" aria-label="3 estrelas">★</button>
+            <button type="button" class="rate-star" data-score="4" title="4 estrelas" aria-label="4 estrelas">★</button>
+            <button type="button" class="rate-star" data-score="5" title="5 estrelas" aria-label="5 estrelas">★</button>
+          </div>
         </div>
         <div class="toast" id="toast"></div>
       </div>
@@ -115,7 +158,29 @@
 
     shadow.getElementById('bPause').addEventListener('click', () => {
       pauseOpen = !pauseOpen;
+      rateOpen = false;
+      shadow.getElementById('rPanel').classList.remove('open');
       shadow.getElementById('pPanel').classList.toggle('open', pauseOpen);
+    });
+
+    shadow.getElementById('bRate').addEventListener('click', () => {
+      rateOpen = !rateOpen;
+      pauseOpen = false;
+      shadow.getElementById('pPanel').classList.remove('open');
+      shadow.getElementById('rPanel').classList.toggle('open', rateOpen);
+    });
+
+    shadow.querySelectorAll('.rate-star').forEach((btn) => {
+      const score = parseInt(btn.dataset.score, 10) || 0;
+      btn.addEventListener('mouseenter', () => previewRateStars(score));
+      btn.addEventListener('mouseleave', () => previewRateStars(0));
+      btn.addEventListener('click', () => {
+        chrome.runtime.sendMessage({ type: 'VIEWER_ACTION', payload: { type: 'rate_reel', score } }, (r) => {
+          if (!r?.ok) { showToast('Sem conexão com o host.'); return; }
+          rateOpen = false;
+          shadow.getElementById('rPanel').classList.remove('open');
+        });
+      });
     });
 
     shadow.querySelectorAll('.chip').forEach((ch) => {
@@ -159,6 +224,11 @@
     if (!visible) {
       if (hostEl) hostEl.style.display = 'none';
       pauseOpen = false;
+      rateOpen = false;
+      if (shadow) {
+        shadow.getElementById('pPanel')?.classList.remove('open');
+        shadow.getElementById('rPanel')?.classList.remove('open');
+      }
       return;
     }
 
@@ -172,6 +242,9 @@
     const pmBtn = shadow.getElementById('bPm');
     const cd = state.proMaxCooldownRemaining || 0;
     pmBtn.querySelector('.sub').textContent = state.proMaxActive ? '!' : (cd > 0 ? `${cd}s` : 'PRO');
+
+    shadow.getElementById('rateSub').textContent = state.myRating ? `${state.myRating}/5` : 'NOTA';
+    paintRateStars(state.myRating || 0);
 
     const reelBtn = shadow.getElementById('bReel');
     if (state.currentReel?.url) {

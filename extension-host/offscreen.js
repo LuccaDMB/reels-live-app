@@ -25,6 +25,37 @@
   let pauseActive = false;
   let pauseEndsAt = 0;
 
+  // Ratings given during the current live: key -> { reel, votes: Map(viewerId -> 1..5) }
+  const liveRatings = new Map();
+
+  function reelKey(reel) {
+    const raw = String(reel?.kind || '').toLowerCase();
+    const kind = raw === 'p' || raw === 'tv' ? raw : 'reel';
+    return `${kind}:${reel?.code || reel?.url || ''}`;
+  }
+
+  function getMyRating(viewerId) {
+    if (!currentReel) return 0;
+    const entry = liveRatings.get(reelKey(currentReel));
+    return entry?.votes.get(viewerId) || 0;
+  }
+
+  function getTopLiveReels(limit = 5) {
+    const items = [];
+    for (const entry of liveRatings.values()) {
+      if (!entry.reel || !entry.votes.size) continue;
+      let sum = 0;
+      for (const value of entry.votes.values()) sum += value;
+      items.push({
+        reel: entry.reel,
+        average: Math.round((sum / entry.votes.size) * 100) / 100,
+        votes: entry.votes.size
+      });
+    }
+    items.sort((a, b) => b.average - a.average || b.votes - a.votes);
+    return items.slice(0, limit);
+  }
+
   function isAlive(peerId, entry) {
     if (!entry || !entry.conn || !entry.conn.open) return false;
     const seen = lastSeen.get(peerId) || 0;
@@ -141,7 +172,8 @@
           proMaxCooldownRemaining: cdRemaining,
           pauseActive,
           pauseEndsAt: pauseActive ? pauseEndsAt : null,
-          myPauseStatus: myReq ? myReq.status : null
+          myPauseStatus: myReq ? myReq.status : null,
+          myRating: getMyRating(entry.viewerId)
         }
       });
     }
@@ -255,6 +287,19 @@
       });
       window.ReelsAudio.playHostChime();
       syncAll();
+    } else if (data.type === 'rate_reel') {
+      const score = parseInt(data.score, 10);
+      if (!currentReel || !(score >= 1 && score <= 5)) return;
+      const key = reelKey(currentReel);
+      let entry = liveRatings.get(key);
+      if (!entry) {
+        entry = { reel: currentReel, votes: new Map() };
+        liveRatings.set(key, entry);
+      }
+      entry.reel = currentReel;
+      entry.votes.set(viewerId, score);
+      conn.send({ type: 'toast', message: `⭐ Nota ${score}/5 enviada!` });
+      syncAll();
     }
   }
 
@@ -302,11 +347,19 @@
     }
 
     if (msg.type === 'SET_STREAMING') {
+      const wasStreaming = isStreaming;
       isStreaming = !!msg.value;
       if (!isStreaming) {
+        const topReels = getTopLiveReels(5);
         skipVotes.clear();
         stopProMax();
         stopPause();
+        liveRatings.clear();
+        if (wasStreaming && topReels.length > 0) {
+          chrome.runtime.sendMessage({ type: 'PUBLISH_TOP_REELS', items: topReels }).catch(() => {});
+        }
+      } else if (!wasStreaming) {
+        liveRatings.clear();
       }
       syncAll();
       sendResponse({ ok: true, isStreaming });

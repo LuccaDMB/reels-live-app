@@ -5,6 +5,11 @@ const GIF_ASSETS = {
   art: 'assets/gem-fanart.gif'
 };
 
+const GITHUB_REPO = 'LuccaDMB/reels-live-app';
+const GITHUB_BRANCH = 'main';
+const TOP_REELS_PATH = 'docs/melhores.json';
+const TOP_REELS_PAGE_URL = 'https://luccadmb.github.io/reels-live-app/melhores.html';
+
 // Instagram's CSP blocks chrome-extension:// images, so we read the bundled GIFs
 // here (the service worker can access them freely) and hand them to the content
 // script as data: URLs, which Instagram's img-src allows.
@@ -42,6 +47,150 @@ function getProMaxGifDataUrls() {
     })).catch(() => ({ alarm: '', alert: '', art: '' }));
   }
   return gifDataUrlsPromise;
+}
+
+function utf8ToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToUtf8(b64) {
+  const binary = atob(String(b64 || '').replace(/\s+/g, ''));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function normalizeReelKind(reel) {
+  const raw = String(reel?.kind || '').toLowerCase();
+  if (raw === 'p' || raw === 'tv') return raw;
+  if (raw) return 'reel';
+  const m = String(reel?.url || '').match(/instagram\.com\/(p|reel|reels|tv)\//i);
+  if (m) {
+    const k = m[1].toLowerCase();
+    return k === 'p' || k === 'tv' ? k : 'reel';
+  }
+  return 'reel';
+}
+
+let topReelsPublishQueue = Promise.resolve();
+
+function publishTopReels(items) {
+  topReelsPublishQueue = topReelsPublishQueue.catch(() => {}).then(() => doPublishTopReels(items || []));
+  return topReelsPublishQueue;
+}
+
+async function doPublishTopReels(items) {
+  const stamp = Date.now();
+  const recordResult = async (ok, message, extra = {}) => {
+    const result = { ok, message, at: stamp, ...extra };
+    try { await chrome.storage.local.set({ lastTopReelsPublish: result }); } catch {}
+    return result;
+  };
+  try {
+    if (!items.length) return await recordResult(false, 'Nenhum reel avaliado nesta live.');
+    const stored = await chrome.storage.local.get(['githubToken']);
+    const token = String(stored.githubToken || '').trim();
+    if (!token) return await recordResult(false, 'Token do GitHub não configurado no popup do host.');
+
+    const apiBase = `https://api.github.com/repos/${GITHUB_REPO}/contents/${TOP_REELS_PATH}`;
+    const authHeaders = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+
+    let sha = '';
+    let data = { reels: [] };
+    const getRes = await fetch(`${apiBase}?ref=${GITHUB_BRANCH}&t=${Date.now()}`, {
+      headers: authHeaders,
+      cache: 'no-store'
+    });
+    if (getRes.status === 401) return await recordResult(false, 'Token do GitHub inválido ou expirado.');
+    if (getRes.status === 403) return await recordResult(false, 'Token sem permissão (precisa de Contents: Read and write).');
+    if (getRes.ok) {
+      const file = await getRes.json();
+      sha = file.sha || '';
+      try {
+        const parsed = JSON.parse(base64ToUtf8(file.content || ''));
+        if (parsed && Array.isArray(parsed.reels)) data = { reels: parsed.reels };
+      } catch {}
+    } else if (getRes.status !== 404) {
+      return await recordResult(false, `Falha ao ler ${TOP_REELS_PATH} no GitHub (HTTP ${getRes.status}).`);
+    }
+
+    const nowIso = new Date().toISOString();
+    for (const item of items) {
+      const reel = item?.reel || item || {};
+      const code = String(reel.code || '').trim();
+      const url = String(reel.url || '').trim();
+      if (!code || !url) continue;
+      const kind = normalizeReelKind(reel);
+      const existingIdx = data.reels.findIndex((r) => r && r.code === code);
+      if (existingIdx >= 0) {
+        const prev = data.reels[existingIdx] || {};
+        data.reels[existingIdx] = {
+          ...prev,
+          code,
+          kind,
+          url,
+          author: String(reel.author || prev.author || ''),
+          average: Number(item.average) || 0,
+          votes: Number(item.votes) || 0,
+          updatedAt: nowIso
+        };
+      } else {
+        data.reels.push({
+          code,
+          kind,
+          url,
+          author: String(reel.author || ''),
+          average: Number(item.average) || 0,
+          votes: Number(item.votes) || 0,
+          addedAt: nowIso,
+          updatedAt: nowIso
+        });
+      }
+    }
+
+    const content = `${JSON.stringify(data, null, 2)}\n`;
+    const putBody = {
+      message: `Atualizar melhores reels (${items.length} da live)`,
+      content: utf8ToBase64(content),
+      branch: GITHUB_BRANCH,
+      ...(sha ? { sha } : {})
+    };
+    const putRes = await fetch(apiBase, {
+      method: 'PUT',
+      headers: { ...authHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify(putBody)
+    });
+    if (!putRes.ok) {
+      let detail = '';
+      try {
+        const j = await putRes.json();
+        if (j?.message) detail = `: ${j.message}`;
+      } catch {}
+      const msg = putRes.status === 401 ? 'Token do GitHub inválido ou expirado.'
+        : putRes.status === 403 ? 'Token sem permissão (precisa de Contents: Read and write).'
+        : putRes.status === 409 ? 'Conflito ao commitar o JSON no GitHub (tente de novo).'
+        : `Falha ao commitar no GitHub (HTTP ${putRes.status})${detail}`;
+      return await recordResult(false, msg);
+    }
+
+    const result = await recordResult(true, `${items.length} reel(s) publicado(s) em ${TOP_REELS_PATH}.`, { count: items.length });
+    try {
+      await chrome.tabs.create({ url: `${TOP_REELS_PAGE_URL}?v=${Date.now()}`, active: true });
+    } catch {}
+    return result;
+  } catch (err) {
+    return await recordResult(false, `Erro de rede ao publicar no GitHub: ${err?.message || err}`);
+  }
 }
 
 let latestState = {
@@ -247,6 +396,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === 'GET_PROMAX_GIFS') {
     getProMaxGifDataUrls().then((urls) => sendResponse(urls)).catch(() => sendResponse({ alarm: '', alert: '', art: '' }));
     return true;
+  }
+
+  if (msg?.type === 'PUBLISH_TOP_REELS') {
+    publishTopReels(msg.items || []);
+    sendResponse({ ok: true });
+    return;
   }
 
   if (msg?.type === 'REEL_DETECTED' && msg.payload) {

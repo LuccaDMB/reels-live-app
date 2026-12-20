@@ -18,11 +18,13 @@ const extPauseBtn = el('extPauseBtn');
 const stopPauseBtn = el('stopPauseBtn');
 const pendingPill = el('pendingPill');
 const requestsList = el('requestsList');
+const ghCard = el('ghCard');
 const ghToken = el('ghToken');
 const ghSaveBtn = el('ghSaveBtn');
 const ghClearBtn = el('ghClearBtn');
 const ghPill = el('ghPill');
 const ghStatus = el('ghStatus');
+let ghHideTimer = null;
 
 let isStreaming = false;
 
@@ -126,32 +128,59 @@ stopPauseBtn.addEventListener('click', () => sendCmd({ type: 'STOP_PAUSE' }));
 
 function renderGhState(token, lastResult) {
   const hasToken = !!String(token || '').trim();
+  const failed = !!(lastResult && lastResult.ok === false);
   ghPill.textContent = hasToken ? 'token salvo' : 'sem token';
   ghPill.className = hasToken ? 'pill ok' : 'pill off';
-  if (lastResult && lastResult.message) {
+  // Hidden while a saved token is working; reappears when there is no token
+  // or when the last publish attempt failed (so the error can be seen here).
+  ghCard.style.display = (!hasToken || failed) ? '' : 'none';
+  if (failed && lastResult.message) {
     const when = lastResult.at ? new Date(lastResult.at).toLocaleTimeString('pt-BR') : '';
-    ghStatus.textContent = `${lastResult.ok ? '✓' : '✕'} ${lastResult.message}${when ? ` (${when})` : ''}`;
-    ghStatus.style.color = lastResult.ok ? '#86efac' : '#fca5a5';
+    ghStatus.textContent = `✕ ${lastResult.message}${when ? ` (${when})` : ''}`;
+    ghStatus.style.color = '#fca5a5';
+  } else {
+    ghStatus.textContent = '';
+    ghStatus.style.color = '';
   }
 }
 
 chrome.storage.local.get(['githubToken', 'lastTopReelsPublish'], (res) => {
   if (res.githubToken) ghToken.value = res.githubToken;
-  renderGhState(res.githubToken, res.lastTopReelsPublish);
+  renderGhState(res.githubToken, res.lastTopReelsPublish || null);
 });
 
 ghSaveBtn.addEventListener('click', () => {
   const token = ghToken.value.trim();
+  if (ghHideTimer) { clearTimeout(ghHideTimer); ghHideTimer = null; }
   chrome.storage.local.set({ githubToken: token }, () => {
-    renderGhState(token, null);
-    ghStatus.style.color = token ? '#86efac' : '#94a3b8';
-    ghStatus.textContent = token ? '✓ Token salvo localmente neste navegador.' : 'Token removido.';
+    if (!token) {
+      ghToken.value = '';
+      chrome.storage.local.remove('lastTopReelsPublish');
+      renderGhState('', null);
+      ghStatus.style.color = '#94a3b8';
+      ghStatus.textContent = 'Token removido.';
+      return;
+    }
+    // Show the confirmation briefly, then hide the card (saved token working).
+    ghCard.style.display = '';
+    ghPill.textContent = 'token salvo';
+    ghPill.className = 'pill ok';
+    ghStatus.style.color = '#86efac';
+    ghStatus.textContent = '✓ Token salvo localmente neste navegador.';
+    ghHideTimer = setTimeout(() => {
+      ghHideTimer = null;
+      renderGhState(token, null);
+    }, 1500);
+    // Old errors belonged to the previous token; clear them right away.
+    chrome.storage.local.remove('lastTopReelsPublish');
   });
 });
 
 ghClearBtn.addEventListener('click', () => {
+  if (ghHideTimer) { clearTimeout(ghHideTimer); ghHideTimer = null; }
   ghToken.value = '';
   chrome.storage.local.set({ githubToken: '' }, () => {
+    chrome.storage.local.remove('lastTopReelsPublish');
     renderGhState('', null);
     ghStatus.style.color = '#94a3b8';
     ghStatus.textContent = 'Token removido.';
@@ -159,9 +188,11 @@ ghClearBtn.addEventListener('click', () => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.lastTopReelsPublish) return;
-  chrome.storage.local.get(['githubToken'], (res) => {
-    renderGhState(res.githubToken, changes.lastTopReelsPublish.newValue);
+  if (area !== 'local') return;
+  if (ghHideTimer) return; // don't interrupt the save confirmation
+  if (!changes.githubToken && !changes.lastTopReelsPublish) return;
+  chrome.storage.local.get(['githubToken', 'lastTopReelsPublish'], (res) => {
+    renderGhState(res.githubToken, res.lastTopReelsPublish || null);
   });
 });
 

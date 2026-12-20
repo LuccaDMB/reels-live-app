@@ -2,7 +2,11 @@
   const el = (id) => document.getElementById(id);
 
   let viewerId = localStorage.getItem('reels_live_anon_id');
-  if (!viewerId) {
+  if (window.REELS_HOST_MODE) {
+    // Host's own web page (…/reels-live-app/host): identical controls and live
+    // state, but this id is never counted as a spectator by the host offscreen.
+    viewerId = '__overlay_display__';
+  } else if (!viewerId) {
     viewerId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).slice(0, 14);
     localStorage.setItem('reels_live_anon_id', viewerId);
   }

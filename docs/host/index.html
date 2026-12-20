@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reels Live - Espectador</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(1200px 700px at 50% -10%, #18203a 0%, #0b0d13 55%, #07080c 100%);
+      color: #f3f5fa;
+      overflow-x: hidden;
+    }
+
+    .app {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 36px 18px 48px;
+      gap: 30px;
+    }
+
+    .status-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      max-width: 620px;
+    }
+    .dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: #64748b;
+      box-shadow: 0 0 12px rgba(100,116,139,0.5);
+    }
+    .dot.live {
+      background: #22c55e;
+      box-shadow: 0 0 18px #22c55e;
+    }
+    .wait-title {
+      margin: 0;
+      font-size: clamp(1.5rem, 3.2vw, 2.2rem);
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+    .wait-sub {
+      margin: 0;
+      font-size: clamp(0.95rem, 1.6vw, 1.08rem);
+      color: #94a3b8;
+      line-height: 1.5;
+    }
+    .reel-stage {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 6px;
+      max-width: 100%;
+    }
+    .reel-stage.show { display: flex; }
+    .reel-embed {
+      width: min(360px, 92vw);
+      height: min(640px, 68vh);
+      min-height: 380px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: #fff;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.45);
+    }
+    .reel-embed iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #fff;
+    }
+    .reel-stars {
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: center;
+      gap: 2px;
+      flex: none;
+    }
+    .star-btn {
+      border: 0;
+      background: transparent;
+      color: rgba(255,255,255,0.26);
+      font-size: 30px;
+      line-height: 1;
+      padding: 2px;
+      margin: 0;
+      cursor: pointer;
+      transition: transform .1s ease, color .12s ease, text-shadow .12s ease;
+    }
+    .star-btn.lit,
+    .star-btn.preview {
+      color: #facc15;
+      text-shadow: 0 0 10px rgba(250,204,21,0.45);
+    }
+    .star-btn:hover { transform: scale(1.12); }
+    .star-btn:active { transform: scale(0.95); }
+    .pause-note {
+      margin-top: 4px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(250,204,21,0.14);
+      border: 1px solid rgba(250,204,21,0.35);
+      color: #fde047;
+      font-size: 0.9rem;
+      font-weight: 700;
+      display: none;
+    }
+
+    /* Big centered buttons (hidden until host clicks "Começar Reels") */
+    .actions {
+      display: none;
+      width: min(780px, 94vw);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .actions.active {
+      display: grid;
+    }
+    .big-btn {
+      min-height: 148px;
+      padding: 20px 18px;
+      border-radius: 26px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: linear-gradient(160deg, rgba(38,46,70,0.92), rgba(18,22,34,0.92));
+      box-shadow: 0 16px 40px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.08);
+      color: #fff;
+      font: inherit;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform .12s ease, box-shadow .16s ease, border-color .16s ease, background .16s ease;
+      user-select: none;
+    }
+    .big-btn:hover {
+      transform: translateY(-3px) scale(1.02);
+      box-shadow: 0 22px 50px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.1);
+    }
+    .big-btn:active { transform: scale(0.98); }
+    .big-ico {
+      font-size: clamp(2.1rem, 4.4vw, 2.9rem);
+      line-height: 1;
+    }
+    .big-label {
+      font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      line-height: 1.15;
+    }
+    .big-sub {
+      font-size: clamp(0.82rem, 1.4vw, 0.95rem);
+      font-weight: 700;
+      color: #a8b6d1;
+    }
+    .big-btn.skip.voted {
+      background: linear-gradient(160deg, rgba(16,185,129,0.85), rgba(6,95,70,0.92));
+      border-color: rgba(110,231,183,0.7);
+    }
+    .big-btn.skip.voted .big-sub { color: #d1fae5; }
+    .big-btn.promax:hover {
+      background: linear-gradient(160deg, rgba(220,38,38,0.92), rgba(127,29,29,0.94));
+      border-color: rgba(254,202,202,0.6);
+    }
+    .big-btn.pause:hover {
+      background: linear-gradient(160deg, rgba(234,179,8,0.92), rgba(146,110,6,0.94));
+      border-color: rgba(254,240,138,0.7);
+      color: #111;
+    }
+    .big-btn.pause:hover .big-sub { color: #3b2f05; }
+    .big-btn.reel:hover {
+      background: linear-gradient(160deg, rgba(14,165,233,0.9), rgba(12,74,110,0.94));
+      border-color: rgba(125,211,252,0.7);
+    }
+
+    /* Pause request modal (centered card) */
+    .pause-modal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(4, 7, 16, 0.68);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 1001;
+    }
+    .pause-modal.open { display: flex; }
+    .pause-card {
+      width: min(430px, 100%);
+      background: rgba(17, 21, 33, 0.97);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+      text-align: left;
+    }
+    .pop-title {
+      font-size: 0.82rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #fde047;
+      margin-bottom: 12px;
+      letter-spacing: .05em;
+    }
+    textarea {
+      width: 100%;
+      height: 92px;
+      resize: none;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: #fff;
+      padding: 11px 12px;
+      font: inherit;
+      font-size: 0.96rem;
+      outline: none;
+      margin-bottom: 12px;
+    }
+    textarea:focus { border-color: rgba(250,204,21,0.7); }
+    .chips { display: flex; gap: 8px; margin-bottom: 14px; }
+    .chip {
+      flex: 1;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.08);
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 9px 0;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chip.active { background: #facc15; color: #111; border-color: #facc15; }
+    .pop-actions { display: flex; gap: 10px; }
+    .cancel-btn {
+      flex: 1;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 11px;
+      padding: 12px;
+      background: rgba(255,255,255,0.06);
+      color: #e2e8f0;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .send-btn {
+      flex: 2;
+      border: 0;
+      border-radius: 11px;
+      padding: 12px;
+      background: #facc15;
+      color: #111;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease;
+      z-index: 2000;
+      max-width: 92vw;
+      text-align: center;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 560px) {
+      .actions { grid-template-columns: 1fr; gap: 14px; }
+      .big-btn { min-height: 112px; padding: 16px; flex-direction: row; justify-content: flex-start; text-align: left; gap: 14px; flex-wrap: wrap; }
+      .big-btn .big-label { flex: 1; }
+      .big-btn .big-sub { flex-basis: 100%; padding-left: 58px; margin-top: -10px; }
+      .reel-stage { flex-direction: column; gap: 4px; }
+      .reel-stars { flex-direction: row; }
+      .star-btn { font-size: 28px; padding: 2px 4px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="status-card">
+      <div id="statusDot" class="dot"></div>
+      <h1 id="statusTitle" class="wait-title">Aguardando o host.</h1>
+      <p id="statusSub" class="wait-sub">
+        Os botões aparecerão aqui assim que o host clicar em <strong>Começar Reels</strong>.
+      </p>
+      <div id="reelStage" class="reel-stage">
+        <div id="reelEmbed" class="reel-embed">
+          <iframe id="reelIframe" title="Reel atual" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>
+        </div>
+        <div id="reelStars" class="reel-stars" role="group" aria-label="Avaliar o Reel de 1 a 5 estrelas">
+          <button type="button" class="star-btn" data-score="1" title="1 estrela" aria-label="1 estrela">★</button>
+          <button type="button" class="star-btn" data-score="2" title="2 estrelas" aria-label="2 estrelas">★</button>
+          <button type="button" class="star-btn" data-score="3" title="3 estrelas" aria-label="3 estrelas">★</button>
+          <button type="button" class="star-btn" data-score="4" title="4 estrelas" aria-label="4 estrelas">★</button>
+          <button type="button" class="star-btn" data-score="5" title="5 estrelas" aria-label="5 estrelas">★</button>
+        </div>
+      </div>
+      <div id="pauseNote" class="pause-note"></div>
+    </section>
+
+    <!-- Big centered buttons (hidden until host clicks "Começar Reels") -->
+    <section id="dock" class="actions">
+      <button id="skipBtn" class="big-btn skip" type="button">
+        <span class="big-ico">⏭</span>
+        <span class="big-label">Skipar Reel</span>
+        <span id="skipSub" class="big-sub">0/1 votos</span>
+      </button>
+      <button id="pmBtn" class="big-btn promax" type="button">
+        <span class="big-ico">🚨</span>
+        <span class="big-label">PRO MAX</span>
+        <span id="pmSub" class="big-sub" style="display:none;"></span>
+      </button>
+      <button id="pauseBtn" class="big-btn pause" type="button">
+        <span class="big-ico">⏸</span>
+        <span class="big-label">Pedir Pausa</span>
+      </button>
+      <a id="reelBtn" class="big-btn reel" target="_blank" rel="noopener noreferrer" style="display:none;">
+        <span class="big-ico">🔗</span>
+        <span class="big-label">Abrir Reel</span>
+        <span class="big-sub">Reel atual</span>
+      </a>
+    </section>
+  </main>
+
+  <div id="pausePop" class="pause-modal">
+    <div class="pause-card">
+      <div class="pop-title">Solicitar pausa (só o host vê)</div>
+      <textarea id="pauseReason" maxlength="280" placeholder="Motivo da pausa (opcional)…"></textarea>
+      <div class="chips">
+        <button type="button" class="chip" data-s="30">30s</button>
+        <button type="button" class="chip active" data-s="60">1m</button>
+        <button type="button" class="chip" data-s="120">2m</button>
+        <button type="button" class="chip" data-s="300">5m</button>
+      </div>
+      <div class="pop-actions">
+        <button type="button" id="cancelPauseBtn" class="cancel-btn">Cancelar</button>
+        <button type="button" id="sendPauseBtn" class="send-btn">Enviar ao host</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>window.REELS_HOST_MODE = true;</script>
+  <script src="/reels-live-app/js/web-shared.js"></script>
+  <script src="/reels-live-app/js/web-viewer.js"></script>
+</body>
+</html>

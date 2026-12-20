@@ -27,6 +27,8 @@
 
   // Ratings given during the current live: key -> { reel, votes: Map(viewerId -> 1..5) }
   const liveRatings = new Map();
+  // Reels that received PRO MAX during the current live: key -> { reel, at }
+  const liveProMax = new Map();
 
   function reelKey(reel) {
     const raw = String(reel?.kind || '').toLowerCase();
@@ -40,20 +42,47 @@
     return entry?.votes.get(viewerId) || 0;
   }
 
-  function getTopLiveReels(limit = 5) {
+  function getRatedLiveItems() {
     const items = [];
-    for (const entry of liveRatings.values()) {
+    for (const [key, entry] of liveRatings.entries()) {
       if (!entry.reel || !entry.votes.size) continue;
       let sum = 0;
       for (const value of entry.votes.values()) sum += value;
       items.push({
+        key,
         reel: entry.reel,
         average: Math.round((sum / entry.votes.size) * 100) / 100,
         votes: entry.votes.size
       });
     }
     items.sort((a, b) => b.average - a.average || b.votes - a.votes);
-    return items.slice(0, limit);
+    return items;
+  }
+
+  // Top rated reels of the live, plus every reel that got PRO MAX during the live
+  // (even when they fall outside the top 5 or got no votes at all).
+  function getLiveArchiveItems(limit = 5) {
+    const rated = getRatedLiveItems();
+    const top = rated.slice(0, limit);
+    const topKeys = new Set(top.map((it) => it.key));
+    const extras = [];
+    for (const [key, entry] of liveProMax.entries()) {
+      if (topKeys.has(key) || !entry.reel) continue;
+      const ratedItem = rated.find((it) => it.key === key);
+      extras.push({
+        key,
+        reel: entry.reel,
+        average: ratedItem ? ratedItem.average : 0,
+        votes: ratedItem ? ratedItem.votes : 0
+      });
+    }
+    extras.sort((a, b) => b.average - a.average || b.votes - a.votes);
+    return [...top, ...extras].map((it) => ({
+      reel: it.reel,
+      average: it.average,
+      votes: it.votes,
+      proMax: liveProMax.has(it.key)
+    }));
   }
 
   function isAlive(peerId, entry) {
@@ -200,6 +229,9 @@
     proMaxSeq++;
     proMaxActive = true;
     proMaxEndsAt = now + PRO_MAX_DURATION_MS;
+    if (isStreaming && currentReel) {
+      liveProMax.set(reelKey(currentReel), { reel: currentReel, at: now });
+    }
     syncAll();
     try { window.ReelsAudio?.playAtomicSiren(10); } catch {}
     return true;
@@ -250,7 +282,6 @@
       // Heartbeat: keeps the viewer counted as alive, no need to re-broadcast every ping.
       return;
     }
-    if (viewerId === '__overlay_display__') return;
 
     if (!isStreaming) {
       conn.send({ type: 'toast', message: 'O host ainda não iniciou os Reels.' });
@@ -350,16 +381,18 @@
       const wasStreaming = isStreaming;
       isStreaming = !!msg.value;
       if (!isStreaming) {
-        const topReels = getTopLiveReels(5);
+        const topReels = getLiveArchiveItems(5);
         skipVotes.clear();
         stopProMax();
         stopPause();
         liveRatings.clear();
+        liveProMax.clear();
         if (wasStreaming && topReels.length > 0) {
           chrome.runtime.sendMessage({ type: 'PUBLISH_TOP_REELS', items: topReels }).catch(() => {});
         }
       } else if (!wasStreaming) {
         liveRatings.clear();
+        liveProMax.clear();
       }
       syncAll();
       sendResponse({ ok: true, isStreaming });

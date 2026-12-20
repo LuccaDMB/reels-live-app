@@ -78,11 +78,45 @@ function normalizeReelKind(reel) {
   return 'reel';
 }
 
-let topReelsPublishQueue = Promise.resolve();
+let rankingWriteQueue = Promise.resolve();
+
+function enqueueRankingWrite(task) {
+  const run = rankingWriteQueue.catch(() => {}).then(task);
+  rankingWriteQueue = run.catch(() => {});
+  return run;
+}
 
 function publishTopReels(items) {
-  topReelsPublishQueue = topReelsPublishQueue.catch(() => {}).then(() => doPublishTopReels(items || []));
-  return topReelsPublishQueue;
+  return enqueueRankingWrite(() => doPublishTopReels(items || []));
+}
+
+function deleteTopReel(code) {
+  return enqueueRankingWrite(() => doDeleteTopReel(code || ''));
+}
+
+function githubApiBase() {
+  return `https://api.github.com/repos/${GITHUB_REPO}/contents/${TOP_REELS_PATH}`;
+}
+
+function githubHeaders(token) {
+  return {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  };
+}
+
+async function getGithubError(res, action) {
+  if (res.status === 401) return 'Token do GitHub inválido ou expirado.';
+  if (res.status === 403) return 'Token sem permissão (precisa de Contents: Read and write).';
+  if (res.status === 409) return `Conflito ao ${action} o JSON no GitHub (tente de novo).`;
+  if (res.status === 404) return `${TOP_REELS_PATH} não encontrado no GitHub.`;
+  let detail = '';
+  try {
+    const j = await res.json();
+    if (j?.message) detail = `: ${j.message}`;
+  } catch {}
+  return `Falha ao ${action} no GitHub (HTTP ${res.status})${detail}`;
 }
 
 async function doPublishTopReels(items) {
@@ -93,17 +127,13 @@ async function doPublishTopReels(items) {
     return result;
   };
   try {
-    if (!items.length) return await recordResult(false, 'Nenhum reel avaliado nesta live.');
+    if (!items.length) return await recordResult(false, 'Nenhum reel adicionado nesta live.');
     const stored = await chrome.storage.local.get(['githubToken']);
     const token = String(stored.githubToken || '').trim();
     if (!token) return await recordResult(false, 'Token do GitHub não configurado no popup do host.');
 
-    const apiBase = `https://api.github.com/repos/${GITHUB_REPO}/contents/${TOP_REELS_PATH}`;
-    const authHeaders = {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28'
-    };
+    const apiBase = githubApiBase();
+    const authHeaders = githubHeaders(token);
 
     let sha = '';
     let data = { reels: [] };
@@ -125,24 +155,37 @@ async function doPublishTopReels(items) {
     }
 
     const nowIso = new Date().toISOString();
+    let rank = 0;
+    let processed = 0;
     for (const item of items) {
       const reel = item?.reel || item || {};
       const code = String(reel.code || '').trim();
       const url = String(reel.url || '').trim();
       if (!code || !url) continue;
       const kind = normalizeReelKind(reel);
+      const proMax = !!item?.proMax;
+      const votes = Math.max(0, parseInt(item?.votes, 10) || 0);
+      const average = votes > 0 ? Math.round((Number(item.average) || 0) * 100) / 100 : 0;
       const existingIdx = data.reels.findIndex((r) => r && r.code === code);
       if (existingIdx >= 0) {
         const prev = data.reels[existingIdx] || {};
+        const prevVotes = Math.max(0, parseInt(prev.votes, 10) || 0);
+        // PRO MAX-only reel from this live has no new votes: keep the rating it
+        // already had instead of wiping it with an empty average.
+        const hasNewVotes = votes > 0;
         data.reels[existingIdx] = {
           ...prev,
           code,
           kind,
           url,
           author: String(reel.author || prev.author || ''),
-          average: Number(item.average) || 0,
-          votes: Number(item.votes) || 0,
-          updatedAt: nowIso
+          average: hasNewVotes ? average : (prevVotes > 0 ? Number(prev.average) || 0 : 0),
+          votes: hasNewVotes ? votes : prevVotes,
+          proMax: !!(prev.proMax || proMax),
+          addedAt: prev.addedAt || nowIso,
+          updatedAt: nowIso,
+          liveAt: nowIso,
+          rank
         };
       } else {
         data.reels.push({
@@ -150,17 +193,24 @@ async function doPublishTopReels(items) {
           kind,
           url,
           author: String(reel.author || ''),
-          average: Number(item.average) || 0,
-          votes: Number(item.votes) || 0,
+          average,
+          votes,
+          proMax,
           addedAt: nowIso,
-          updatedAt: nowIso
+          updatedAt: nowIso,
+          liveAt: nowIso,
+          rank
         });
       }
+      rank++;
+      processed++;
     }
+
+    if (!processed) return await recordResult(false, 'Nenhum reel válido para publicar.');
 
     const content = `${JSON.stringify(data, null, 2)}\n`;
     const putBody = {
-      message: `Atualizar melhores reels (${items.length} da live)`,
+      message: `Atualizar melhores reels (${processed} da live)`,
       content: utf8ToBase64(content),
       branch: GITHUB_BRANCH,
       ...(sha ? { sha } : {})
@@ -171,25 +221,68 @@ async function doPublishTopReels(items) {
       body: JSON.stringify(putBody)
     });
     if (!putRes.ok) {
-      let detail = '';
-      try {
-        const j = await putRes.json();
-        if (j?.message) detail = `: ${j.message}`;
-      } catch {}
-      const msg = putRes.status === 401 ? 'Token do GitHub inválido ou expirado.'
-        : putRes.status === 403 ? 'Token sem permissão (precisa de Contents: Read and write).'
-        : putRes.status === 409 ? 'Conflito ao commitar o JSON no GitHub (tente de novo).'
-        : `Falha ao commitar no GitHub (HTTP ${putRes.status})${detail}`;
+      const msg = putRes.status === 409
+        ? 'Conflito ao commitar o JSON no GitHub (tente de novo).'
+        : await getGithubError(putRes, 'commitar');
       return await recordResult(false, msg);
     }
 
-    const result = await recordResult(true, `${items.length} reel(s) publicado(s) em ${TOP_REELS_PATH}.`, { count: items.length });
+    const result = await recordResult(true, `${processed} reel(s) publicado(s) em ${TOP_REELS_PATH}.`, { count: processed });
     try {
       await chrome.tabs.create({ url: `${TOP_REELS_PAGE_URL}?v=${Date.now()}`, active: true });
     } catch {}
     return result;
   } catch (err) {
     return await recordResult(false, `Erro de rede ao publicar no GitHub: ${err?.message || err}`);
+  }
+}
+
+async function doDeleteTopReel(code) {
+  const cleanCode = String(code || '').trim();
+  if (!cleanCode) return { ok: false, message: 'Código do reel inválido.' };
+  try {
+    const stored = await chrome.storage.local.get(['githubToken']);
+    const token = String(stored.githubToken || '').trim();
+    if (!token) return { ok: false, message: 'Token do GitHub não configurado no popup do host.' };
+    const apiBase = githubApiBase();
+    const authHeaders = githubHeaders(token);
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const getRes = await fetch(`${apiBase}?ref=${GITHUB_BRANCH}&t=${Date.now()}`, {
+        headers: authHeaders,
+        cache: 'no-store'
+      });
+      if (!getRes.ok) return { ok: false, message: await getGithubError(getRes, 'ler') };
+      const file = await getRes.json();
+      const sha = file.sha || '';
+      let data = { reels: [] };
+      try {
+        const parsed = JSON.parse(base64ToUtf8(file.content || ''));
+        if (parsed && Array.isArray(parsed.reels)) data = { reels: parsed.reels };
+      } catch {}
+      const idx = data.reels.findIndex((r) => r && r.code === cleanCode);
+      if (idx < 0) return { ok: true, removed: false, message: 'Esse reel já não está nos melhores.' };
+      data.reels.splice(idx, 1);
+
+      const content = `${JSON.stringify(data, null, 2)}\n`;
+      const putBody = {
+        message: `Excluir reel ${cleanCode} dos melhores`,
+        content: utf8ToBase64(content),
+        branch: GITHUB_BRANCH,
+        ...(sha ? { sha } : {})
+      };
+      const putRes = await fetch(apiBase, {
+        method: 'PUT',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify(putBody)
+      });
+      if (putRes.status === 409 && attempt === 0) continue;
+      if (!putRes.ok) return { ok: false, message: await getGithubError(putRes, 'commitar') };
+      return { ok: true, removed: true, message: 'Reel excluído dos melhores no GitHub.', remaining: data.reels.length };
+    }
+    return { ok: false, message: 'Conflito ao commitar o JSON no GitHub (tente de novo).' };
+  } catch (err) {
+    return { ok: false, message: `Erro de rede ao excluir no GitHub: ${err?.message || err}` };
   }
 }
 
@@ -245,6 +338,10 @@ function isInstagramUrl(url) {
   return !!url && /^https:\/\/(www\.)?instagram\.com\//i.test(url);
 }
 
+function isHostRankingUrl(url) {
+  return !!url && /^https:\/\/luccadmb\.github\.io\/reels-live-app\/host(\/|$)/i.test(url);
+}
+
 async function injectOverlayIntoExistingTabs() {
   try {
     const tabs = await chrome.tabs.query({});
@@ -254,6 +351,9 @@ async function injectOverlayIntoExistingTabs() {
         await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['host-overlay.js'] });
         if (isInstagramUrl(tab.url)) {
           await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['instagram-detector.js'] });
+        }
+        if (isHostRankingUrl(tab.url)) {
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['ranking-bridge.js'] });
         }
       } catch {}
     }
@@ -402,6 +502,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     publishTopReels(msg.items || []);
     sendResponse({ ok: true });
     return;
+  }
+
+  if (msg?.type === 'DELETE_TOP_REEL') {
+    const senderUrl = sender?.url || sender?.tab?.url || '';
+    if (!isHostRankingUrl(senderUrl)) {
+      sendResponse({ ok: false, message: 'Origem não autorizada.' });
+      return;
+    }
+    deleteTopReel(msg.code).then((resp) => sendResponse(resp)).catch((err) => {
+      sendResponse({ ok: false, message: `Erro ao excluir: ${err?.message || err}` });
+    });
+    return true;
   }
 
   if (msg?.type === 'REEL_DETECTED' && msg.payload) {

@@ -240,7 +240,7 @@
 
         /* PAUSA NOS REELS: Paint image on the RIGHT side (YouTube plays in a real tab) */
         .pause-layer {
-          position: fixed; top: 0; right: 0; bottom: 0; width: 50vw; min-width: 480px;
+          position: fixed; top: 0; right: 0; bottom: 0; width: calc(50vw - 192px); min-width: 288px;
           display: none; flex-direction: column; background: #202020;
           pointer-events: auto; z-index: 35; box-shadow: -10px 0 34px rgba(0,0,0,.6);
         }

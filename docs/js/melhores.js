@@ -81,6 +81,8 @@
       seen.add(code);
       const kind = normalizeKind(raw);
       const rankNum = raw.rank === undefined || raw.rank === null ? NaN : Number(raw.rank);
+      const rawProMaxCount = Math.max(0, parseInt(raw.proMaxCount, 10) || 0);
+      const proMaxCount = raw.proMax || rawProMaxCount > 0 ? Math.max(1, rawProMaxCount) : 0;
       out.push({
         code,
         kind,
@@ -88,7 +90,8 @@
         author: String(raw.author || '').trim(),
         average: Number(raw.average) || 0,
         votes: Math.max(0, parseInt(raw.votes, 10) || 0),
-        proMax: !!raw.proMax,
+        proMax: proMaxCount > 0,
+        proMaxCount,
         addedAt: raw.addedAt || '',
         updatedAt: raw.updatedAt || '',
         liveAt: raw.liveAt || '',
@@ -164,11 +167,19 @@
     }
 
     const hasVotes = reel.votes > 0;
+    const hasProMax = reel.proMax && reel.proMaxCount > 0;
+    // No "Sem votos" text: a reel without votes simply shows no rating/votes.
+    // PRO MAX reels without votes show only the PRO MAX badge (with count when > 1).
+    ratingEl.classList.toggle('hidden', !hasVotes && !hasProMax);
     ratingEl.classList.toggle('no-votes', !hasVotes);
-    ratingAvg.textContent = hasVotes ? `★ ${formatAverage(reel.average)} de média` : 'Sem votos';
+    ratingAvg.classList.toggle('hidden', !hasVotes);
+    ratingAvg.textContent = hasVotes ? `★ ${formatAverage(reel.average)} de média` : '';
     ratingVotes.textContent = hasVotes ? (reel.votes === 1 ? '1 voto' : `${reel.votes} votos`) : '';
     ratingVotes.classList.toggle('hidden', !hasVotes);
-    proMaxBadge.classList.toggle('hidden', !reel.proMax);
+    proMaxBadge.classList.toggle('hidden', !hasProMax);
+    proMaxBadge.textContent = hasProMax
+      ? (reel.proMaxCount > 1 ? `⚡ PRO MAX (${reel.proMaxCount})` : '⚡ PRO MAX')
+      : '';
 
     const url = embedUrl(reel);
     if (iframe.dataset.src !== url) {
@@ -296,6 +307,16 @@
 
       deleteBtn.disabled = true;
       deleteBtn.textContent = 'Excluindo…';
+      // Quick check that the host extension bridge is present before waiting on GitHub.
+      const bridgeReady = await bridgeRequest({ type: 'PING' }, 1500);
+      if (!bridgeReady?.ok) {
+        deleteBtn.disabled = false;
+        deleteBtn.textContent = '🗑 Excluir';
+        showToast(
+          'Extensão Reels Live HOST não detectada. Recarregue a extensão em chrome://extensions e recarregue esta página (Ctrl+F5).'
+        );
+        return;
+      }
       const resp = await bridgeRequest({ type: 'DELETE_TOP_REEL', code: reel.code }, 25000);
       deleteBtn.disabled = false;
       deleteBtn.textContent = '🗑 Excluir';

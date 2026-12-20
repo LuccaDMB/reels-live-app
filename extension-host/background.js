@@ -164,12 +164,14 @@ async function doPublishTopReels(items) {
       if (!code || !url) continue;
       const kind = normalizeReelKind(reel);
       const proMax = !!item?.proMax;
+      const liveProMaxCount = proMax ? Math.max(1, parseInt(item?.proMaxCount, 10) || 1) : 0;
       const votes = Math.max(0, parseInt(item?.votes, 10) || 0);
       const average = votes > 0 ? Math.round((Number(item.average) || 0) * 100) / 100 : 0;
       const existingIdx = data.reels.findIndex((r) => r && r.code === code);
       if (existingIdx >= 0) {
         const prev = data.reels[existingIdx] || {};
         const prevVotes = Math.max(0, parseInt(prev.votes, 10) || 0);
+        const prevProMaxCount = Math.max(0, parseInt(prev.proMaxCount, 10) || (prev.proMax ? 1 : 0));
         // PRO MAX-only reel from this live has no new votes: keep the rating it
         // already had instead of wiping it with an empty average.
         const hasNewVotes = votes > 0;
@@ -182,6 +184,7 @@ async function doPublishTopReels(items) {
           average: hasNewVotes ? average : (prevVotes > 0 ? Number(prev.average) || 0 : 0),
           votes: hasNewVotes ? votes : prevVotes,
           proMax: !!(prev.proMax || proMax),
+          proMaxCount: prevProMaxCount + liveProMaxCount,
           addedAt: prev.addedAt || nowIso,
           updatedAt: nowIso,
           liveAt: nowIso,
@@ -196,6 +199,7 @@ async function doPublishTopReels(items) {
           average,
           votes,
           proMax,
+          proMaxCount: liveProMaxCount,
           addedAt: nowIso,
           updatedAt: nowIso,
           liveAt: nowIso,

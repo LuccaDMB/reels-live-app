@@ -27,7 +27,7 @@
 
   // Ratings given during the current live: key -> { reel, votes: Map(viewerId -> 1..5) }
   const liveRatings = new Map();
-  // Reels that received PRO MAX during the current live: key -> { reel, at }
+  // Reels that received PRO MAX during the current live: key -> { reel, at, count }
   const liveProMax = new Map();
 
   function reelKey(reel) {
@@ -77,12 +77,16 @@
       });
     }
     extras.sort((a, b) => b.average - a.average || b.votes - a.votes);
-    return [...top, ...extras].map((it) => ({
-      reel: it.reel,
-      average: it.average,
-      votes: it.votes,
-      proMax: liveProMax.has(it.key)
-    }));
+    return [...top, ...extras].map((it) => {
+      const pm = liveProMax.get(it.key);
+      return {
+        reel: it.reel,
+        average: it.average,
+        votes: it.votes,
+        proMax: !!pm,
+        proMaxCount: pm ? Math.max(1, pm.count || 1) : 0
+      };
+    });
   }
 
   function isAlive(peerId, entry) {
@@ -230,7 +234,9 @@
     proMaxActive = true;
     proMaxEndsAt = now + PRO_MAX_DURATION_MS;
     if (isStreaming && currentReel) {
-      liveProMax.set(reelKey(currentReel), { reel: currentReel, at: now });
+      const key = reelKey(currentReel);
+      const prev = liveProMax.get(key);
+      liveProMax.set(key, { reel: currentReel, at: now, count: (prev?.count || 0) + 1 });
     }
     syncAll();
     try { window.ReelsAudio?.playAtomicSiren(10); } catch {}

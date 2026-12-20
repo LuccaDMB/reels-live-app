@@ -59,9 +59,10 @@
     }
     .reel-stage {
       display: none;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      gap: 10px;
       margin-top: 6px;
       max-width: 100%;
     }
@@ -85,16 +86,17 @@
     }
     .reel-stars {
       display: flex;
-      flex-direction: column-reverse;
+      flex-direction: row;
       align-items: center;
-      gap: 2px;
+      justify-content: center;
+      gap: 6px;
       flex: none;
     }
     .star-btn {
       border: 0;
       background: transparent;
       color: rgba(255,255,255,0.26);
-      font-size: 30px;
+      font-size: 31px;
       line-height: 1;
       padding: 2px;
       margin: 0;
@@ -298,8 +300,8 @@
       .big-btn { min-height: 112px; padding: 16px; flex-direction: row; justify-content: flex-start; text-align: left; gap: 14px; flex-wrap: wrap; }
       .big-btn .big-label { flex: 1; }
       .big-btn .big-sub { flex-basis: 100%; padding-left: 58px; margin-top: -10px; }
-      .reel-stage { flex-direction: column; gap: 4px; }
-      .reel-stars { flex-direction: row; }
+      .reel-stage { gap: 8px; }
+      .reel-stars { gap: 4px; }
       .star-btn { font-size: 28px; padding: 2px 4px; }
     }
   </style>
@@ -372,7 +374,7 @@
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script>window.REELS_HOST_MODE = true;</script>
-  <script src="/reels-live-app/js/web-shared.js"></script>
-  <script src="/reels-live-app/js/web-viewer.js"></script>
+  <script src="/reels-live-app/js/web-shared.js?v=20261220-2"></script>
+  <script src="/reels-live-app/js/web-viewer.js?v=20261220-2"></script>
 </body>
 </html>

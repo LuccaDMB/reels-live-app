@@ -168,7 +168,7 @@
 
     const hasVotes = reel.votes > 0;
     const hasProMax = reel.proMax && reel.proMaxCount > 0;
-    // No "Sem votos" text: a reel without votes simply shows no rating/votes.
+    // A reel without votes shows no rating and no votes label.
     // PRO MAX reels without votes show only the PRO MAX badge (with count when > 1).
     ratingEl.classList.toggle('hidden', !hasVotes && !hasProMax);
     ratingEl.classList.toggle('no-votes', !hasVotes);

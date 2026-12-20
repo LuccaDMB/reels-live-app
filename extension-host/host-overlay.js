@@ -280,7 +280,7 @@
           position: fixed; top: 0; right: 0;
           display: none; flex-direction: column; background: #202020;
           pointer-events: auto; z-index: 35; box-shadow: -10px 0 34px rgba(0,0,0,.6);
-          width: 1212px; height: 1298px;
+          width: 810.84px; height: 869.66px;
         }
         .pause-layer.active { display: flex; }
         #psClose { position: absolute; left: 14px; bottom: 16px; top: auto; right: auto; z-index: 50; }
@@ -291,7 +291,7 @@
         .p-font { background: #252525; border-bottom: 1px solid #383838; padding: 6px 12px; display: flex; flex-wrap: wrap; gap: 8px; font-size: .76rem; color: #e5e5e5; }
         .chip-f { background: #333; border: 1px solid #444; border-radius: 4px; padding: 2px 8px; }
         .p-work { flex: 1; background: #1a1a1a; display: flex; align-items: center; justify-content: center; padding: 28px; min-height: 0; }
-        .pause-img { display: block; }
+        .pause-img { display: block; width: 810.84px; height: 869.66px; }
         .h { position: absolute; width: 7px; height: 7px; background: #fff; border: 1px solid #666; }
         .tl{top:-4px;left:-4px}.tm{top:-4px;left:50%;transform:translateX(-50%)}.tr{top:-4px;right:-4px}
         .ml{top:50%;left:-4px;transform:translateY(-50%)}.mr{top:50%;right:-4px;transform:translateY(-50%)}

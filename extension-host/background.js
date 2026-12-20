@@ -8,7 +8,6 @@ const GIF_ASSETS = {
 const GITHUB_REPO = 'LuccaDMB/reels-live-app';
 const GITHUB_BRANCH = 'main';
 const TOP_REELS_PATH = 'docs/melhores.json';
-const TOP_REELS_PAGE_URL = 'https://luccadmb.github.io/reels-live-app/melhores.html';
 
 // Instagram's CSP blocks chrome-extension:// images, so we read the bundled GIFs
 // here (the service worker can access them freely) and hand them to the content
@@ -127,7 +126,7 @@ async function doPublishTopReels(items) {
     return result;
   };
   try {
-    if (!items.length) return await recordResult(false, 'Nenhum reel adicionado nesta live.');
+    if (!items.length) return await recordResult(true, 'Nenhum reel adicionado nesta live.');
     const stored = await chrome.storage.local.get(['githubToken']);
     const token = String(stored.githubToken || '').trim();
     if (!token) return await recordResult(false, 'Token do GitHub não configurado no popup do host.');
@@ -232,9 +231,6 @@ async function doPublishTopReels(items) {
     }
 
     const result = await recordResult(true, `${processed} reel(s) publicado(s) em ${TOP_REELS_PATH}.`, { count: processed });
-    try {
-      await chrome.tabs.create({ url: `${TOP_REELS_PAGE_URL}?v=${Date.now()}`, active: true });
-    } catch {}
     return result;
   } catch (err) {
     return await recordResult(false, `Erro de rede ao publicar no GitHub: ${err?.message || err}`);

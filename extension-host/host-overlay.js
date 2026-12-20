@@ -17,7 +17,7 @@
   let pauseOpen = false;
   let selectedSec = 60;
   let latestState = null;
-  let gifDataUrls = { alarm: '', alert: '' };
+  let gifDataUrls = { alarm: '', alert: '', art: '' };
   let lastReqKey = '';
   let reelCopyTimer = null;
   let reelCopyNotice = '';
@@ -232,6 +232,43 @@
           overflow: hidden; box-shadow: 0 18px 46px rgba(0,0,0,.75);
         }
         .gif-card img { width: 100%; height: 100%; object-fit: contain; display: block; }
+        /* Extra GEM ALARM fanart: flies in from the left flipping in 3D (rotateY),
+           lands centered above the cards, holds 3s, then fades out (total 5.6s). */
+        .pm-art {
+          position: fixed; left: 50%; top: 50%;
+          width: min(400px, 40vw); height: auto; max-height: 60vh;
+          object-fit: contain; pointer-events: none; z-index: 5;
+          opacity: 0;
+          transform: translate(-150vw, -50%) perspective(1000px) rotateY(-1080deg);
+          filter: drop-shadow(0 16px 28px rgba(0,0,0,.55));
+          animation: pm-art-fly 5.6s linear 0s 1 both;
+        }
+        @keyframes pm-art-fly {
+          0% {
+            transform: translate(-150vw, -50%) perspective(1000px) rotateY(-1080deg) scale(.8);
+            opacity: 0;
+            animation-timing-function: cubic-bezier(.25,.55,.35,1);
+          }
+          4% { opacity: 1; }
+          35.714% {
+            transform: translate(-50%, -50%) perspective(1000px) rotateY(0deg) scale(1.08);
+            opacity: 1;
+            animation-timing-function: ease-out;
+          }
+          38.393% {
+            transform: translate(-50%, -50%) perspective(1000px) rotateY(0deg) scale(1);
+            opacity: 1;
+          }
+          89.286% {
+            transform: translate(-50%, -50%) perspective(1000px) rotateY(0deg) scale(1);
+            opacity: 1;
+            animation-timing-function: ease-in;
+          }
+          100% {
+            transform: translate(-50%, -50%) perspective(1000px) rotateY(0deg) scale(1);
+            opacity: 0;
+          }
+        }
         .close-btn {
           position: fixed; top: 16px; right: 16px; z-index: 50;
           background: rgba(0,0,0,.78); color: #fff; border: 1px solid rgba(255,255,255,.32);
@@ -303,6 +340,7 @@
           <div class="gif-card"><img id="pmGifAlarm" src="${PLACEHOLDER_GIF}" alt="GEM ALARM"></div>
           <div class="gif-card"><img id="pmGifAlert" src="${PLACEHOLDER_GIF}" alt="GEM ALERT"></div>
         </div>
+        <img id="pmGifArt" class="pm-art" src="${PLACEHOLDER_GIF}" alt="GEM ALARM fanart">
       </div>
 
       <!-- PAUSA NOS REELS: Image on the right -->
@@ -361,7 +399,7 @@
 
   function applyGifSources() {
     if (!shadow) return;
-    [['pmGifAlarm', 'alarm'], ['pmGifAlert', 'alert']].forEach(([id, key]) => {
+    [['pmGifAlarm', 'alarm'], ['pmGifAlert', 'alert'], ['pmGifArt', 'art']].forEach(([id, key]) => {
       const img = shadow.getElementById(id);
       if (!img) return;
       const src = gifDataUrls[key] || GIF_FALLBACK[key] || '';
@@ -383,6 +421,7 @@
         }
         if (res.alarm) gifDataUrls.alarm = res.alarm;
         if (res.alert) gifDataUrls.alert = res.alert;
+        if (res.art) gifDataUrls.art = res.art;
         applyGifSources();
       });
     } catch {

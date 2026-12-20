@@ -1,7 +1,8 @@
 const OFFSCREEN_URL = chrome.runtime.getURL('offscreen.html');
 const GIF_ASSETS = {
   alarm: 'assets/gem-alarm.gif',
-  alert: 'assets/gem-alert.gif'
+  alert: 'assets/gem-alert.gif',
+  art: 'assets/gem-fanart.gif'
 };
 
 // Instagram's CSP blocks chrome-extension:// images, so we read the bundled GIFs
@@ -32,11 +33,13 @@ function getProMaxGifDataUrls() {
   if (!gifDataUrlsPromise) {
     gifDataUrlsPromise = Promise.allSettled([
       loadGifDataUrl(GIF_ASSETS.alarm),
-      loadGifDataUrl(GIF_ASSETS.alert)
-    ]).then(([alarm, alert]) => ({
+      loadGifDataUrl(GIF_ASSETS.alert),
+      loadGifDataUrl(GIF_ASSETS.art)
+    ]).then(([alarm, alert, art]) => ({
       alarm: alarm.status === 'fulfilled' ? alarm.value : '',
-      alert: alert.status === 'fulfilled' ? alert.value : ''
-    })).catch(() => ({ alarm: '', alert: '' }));
+      alert: alert.status === 'fulfilled' ? alert.value : '',
+      art: art.status === 'fulfilled' ? art.value : ''
+    })).catch(() => ({ alarm: '', alert: '', art: '' }));
   }
   return gifDataUrlsPromise;
 }
@@ -242,7 +245,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg?.type === 'GET_PROMAX_GIFS') {
-    getProMaxGifDataUrls().then((urls) => sendResponse(urls)).catch(() => sendResponse({ alarm: '', alert: '' }));
+    getProMaxGifDataUrls().then((urls) => sendResponse(urls)).catch(() => sendResponse({ alarm: '', alert: '', art: '' }));
     return true;
   }
 

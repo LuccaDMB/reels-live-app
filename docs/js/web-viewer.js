@@ -10,7 +10,8 @@
   const statusDot = el('statusDot');
   const statusTitle = el('statusTitle');
   const statusSub = el('statusSub');
-  const reelPill = el('reelPill');
+  const reelEmbed = el('reelEmbed');
+  const reelIframe = el('reelIframe');
   const pauseNote = el('pauseNote');
   const dock = el('dock');
   const skipBtn = el('skipBtn');
@@ -56,6 +57,41 @@
     return false;
   }
 
+  function embedUrlFor(reel) {
+    try {
+      const u = new URL(reel?.url || '');
+      if (!/(^|\.)instagram\.com$/i.test(u.hostname)) return '';
+      const m = u.pathname.match(/^\/(p|reel|reels|tv)\/([A-Za-z0-9_-]+)\/?$/i);
+      if (!m) return '';
+      const rawKind = m[1].toLowerCase();
+      const kind = rawKind === 'p' || rawKind === 'tv' ? rawKind : 'reel';
+      return `https://www.instagram.com/${kind}/${m[2]}/embed/`;
+    } catch {
+      return '';
+    }
+  }
+
+  function hideReelEmbed() {
+    reelEmbed.style.display = 'none';
+    if (reelIframe.dataset.src) {
+      reelIframe.dataset.src = '';
+      reelIframe.src = 'about:blank';
+    }
+  }
+
+  function showReelEmbed(reel) {
+    const url = embedUrlFor(reel);
+    if (!url) {
+      hideReelEmbed();
+      return;
+    }
+    if (reelIframe.dataset.src !== url) {
+      reelIframe.dataset.src = url;
+      reelIframe.src = url;
+    }
+    reelEmbed.style.display = 'block';
+  }
+
   function render(state) {
     lastState = state;
     const streaming = !!state?.isStreaming;
@@ -67,7 +103,7 @@
       pausePop.classList.remove('open');
       statusTitle.textContent = 'Aguardando o host…';
       statusSub.innerHTML = 'Os botões aparecerão aqui assim que o host clicar em <strong>Começar Reels</strong>.';
-      reelPill.style.display = 'none';
+      hideReelEmbed();
       pauseNote.style.display = 'none';
       return;
     }
@@ -77,15 +113,11 @@
     statusSub.textContent = viewers === 1 ? '1 assistindo • botões ativos' : `${viewers} assistindo • botões ativos`;
 
     if (state.currentReel?.url) {
-      reelPill.href = state.currentReel.url;
-      reelPill.textContent = state.currentReel.author
-        ? `@${state.currentReel.author} — ${state.currentReel.code}`
-        : state.currentReel.url;
-      reelPill.style.display = 'inline-block';
+      showReelEmbed(state.currentReel);
       reelBtn.href = state.currentReel.url;
       reelBtn.style.display = 'flex';
     } else {
-      reelPill.style.display = 'none';
+      hideReelEmbed();
       reelBtn.style.display = 'none';
     }
 
@@ -179,7 +211,6 @@
 
   sendPauseBtn.addEventListener('click', () => {
     const reason = pauseReason.value.trim();
-    if (!reason) { showToast('Escreva o motivo.'); return; }
     if (send({ type: 'pause_request', reason, durationSeconds: selectedSec })) {
       pauseReason.value = '';
       pausePop.classList.remove('open');

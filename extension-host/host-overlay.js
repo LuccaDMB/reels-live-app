@@ -22,6 +22,45 @@
   let reelCopyTimer = null;
   let reelCopyNotice = '';
 
+  // Pause any reel playing in Instagram tabs when the host/pause is active.
+  // After the pause ends the video stays paused; we only stop enforcing it.
+  const IS_INSTAGRAM = /(^|\.)instagram\.com$/i.test(location.hostname);
+  let reelPausedForPause = false;
+  let reelPauseGuard = null;
+
+  function pauseReelVideos() {
+    document.querySelectorAll('video').forEach((v) => {
+      try { if (!v.paused) v.pause(); } catch {}
+    });
+  }
+
+  function onReelPlayWhilePaused(e) {
+    if (!reelPausedForPause) return;
+    const v = e.target;
+    if (v && v.tagName === 'VIDEO') {
+      try { v.pause(); } catch {}
+    }
+  }
+
+  function syncReelPause(active) {
+    if (!IS_INSTAGRAM) return;
+    if (active) {
+      reelPausedForPause = true;
+      pauseReelVideos();
+      if (!reelPauseGuard) {
+        reelPauseGuard = setInterval(pauseReelVideos, 250);
+        document.addEventListener('play', onReelPlayWhilePaused, true);
+      }
+      return;
+    }
+    reelPausedForPause = false;
+    if (reelPauseGuard) {
+      clearInterval(reelPauseGuard);
+      reelPauseGuard = null;
+    }
+    document.removeEventListener('play', onReelPlayWhilePaused, true);
+  }
+
   function legacyCopy(text) {
     try {
       const ta = document.createElement('textarea');
@@ -364,7 +403,7 @@
     list.innerHTML = reqs.map((r) => `
       <div class="req-box">
         <div><strong>Pedido • ${fmtDur(r.durationSeconds)}</strong></div>
-        <div class="req-reason">${esc(r.reason)}</div>
+        <div class="req-reason">${esc(r.reason || 'Sem motivo informado')}</div>
         <div class="req-actions">
           <button class="req-ok" data-act="approve" data-id="${r.id}">✓ Aprovar</button>
           <button class="req-no" data-act="reject" data-id="${r.id}">✕ Recusar</button>
@@ -387,6 +426,7 @@
   function applyState(state) {
     if (!state) return;
     latestState = state;
+    syncReelPause(!!state.pauseActive);
     const isVisible = document.visibilityState === 'visible';
     const streaming = !!state.isStreaming;
     const showPm = !!state.proMaxActive && isVisible;

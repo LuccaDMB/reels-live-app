@@ -150,7 +150,7 @@ let lastReelTabId = null;
 
 // Pause opens the real YouTube page in a new tab so the song plays with sound
 // (embedded iframes inside the extension overlay were blocked from autoplaying).
-const PAUSE_YT_URL = 'https://www.youtube.com/watch?v=q1X43lcU7Ck&autoplay=1';
+const PAUSE_YT_URL = 'https://www.youtube.com/watch?v=q1X43lcU7Ck&t=6s&autoplay=1';
 let pauseYouTubeTabId = null;
 let wasPauseActive = false;
 

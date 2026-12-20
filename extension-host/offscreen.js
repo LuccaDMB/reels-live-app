@@ -242,7 +242,6 @@
     } else if (data.type === 'pause_request') {
       const reason = String(data.reason || '').trim().slice(0, 280);
       const durationSeconds = Math.max(10, Math.min(3600, parseInt(data.durationSeconds, 10) || 60));
-      if (!reason) return;
       for (const old of pauseRequests) {
         if (old.viewerId === viewerId && old.status === 'pending') old.status = 'cancelled';
       }

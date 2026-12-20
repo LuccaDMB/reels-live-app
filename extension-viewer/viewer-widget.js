@@ -90,7 +90,7 @@
 
         <div class="panel" id="pPanel">
           <div class="p-title">Solicitar pausa (só host)</div>
-          <textarea id="pReason" maxlength="280" placeholder="Motivo da pausa…"></textarea>
+          <textarea id="pReason" maxlength="280" placeholder="Motivo da pausa (opcional)…"></textarea>
           <div class="chips">
             <button type="button" class="chip" data-s="30">30s</button>
             <button type="button" class="chip active" data-s="60">1m</button>
@@ -129,7 +129,6 @@
     shadow.getElementById('pSend').addEventListener('click', () => {
       const reasonEl = shadow.getElementById('pReason');
       const reason = reasonEl.value.trim();
-      if (!reason) { showToast('Digite o motivo.'); return; }
       chrome.runtime.sendMessage({
         type: 'VIEWER_ACTION',
         payload: { type: 'pause_request', reason, durationSeconds: selectedSec }

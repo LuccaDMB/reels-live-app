@@ -3,6 +3,7 @@
   const HOST_PEER_ID = 'reelslive-luccadmb-main';
   const PRO_MAX_DURATION_MS = 10000;
   const PRO_MAX_COOLDOWN_MS = 8000;
+  const GUSTAVO_SOUND_FILE = 'assets/gustavo/gustavo-sound.webm';
   const REACTION_IDS = new Set(['arthur', 'showdebola', 'ficacaladinha', 'jadealert', 'anoes', 'tuesarna']);
   const REACTION_AUDIO_FILES = {
     arthur: 'assets/reactions/arthur-esvael.mp3',
@@ -29,7 +30,8 @@
   let proMaxSeq = 0;
   let lastProMaxAt = 0;
 
-  // REELS DO GUSTAVO: mirrors PRO MAX (same duration/cooldown/siren) but never
+  // REELS DO GUSTAVO: mirrors PRO MAX (same duration/cooldown) but uses the
+  // audio from the YouTube Short MBomkzK4amI instead of the siren and never
   // writes to liveProMax/liveRatings, so it grants no vote and enters no archive.
   let gustavoActive = false;
   let gustavoEndsAt = 0;
@@ -259,6 +261,7 @@
       liveProMax.set(key, { reel: currentReel, at: now, count: (prev?.count || 0) + 1 });
     }
     syncAll();
+    try { window.ReelsAudio?.stopGustavoSound(); } catch {}
     try { window.ReelsAudio?.playAtomicSiren(10); } catch {}
     return true;
   }
@@ -269,11 +272,12 @@
     gustavoActive = false;
     gustavoEndsAt = 0;
     try { window.ReelsAudio?.stopSiren(); } catch {}
+    try { window.ReelsAudio?.stopGustavoSound(); } catch {}
     syncAll();
   }
 
-  // Exactly like PRO MAX (10s, same siren, same cooldown) but WITHOUT the
-  // liveProMax entry, so no vote is granted and nothing extra enters Melhores.
+  // Mirrors PRO MAX (10s, same cooldown) but uses its own sound (YouTube Short
+  // MBomkzK4amI) and has NO liveProMax entry: no vote, nothing extra in Melhores.
   function triggerGustavo(bypassCooldown = false) {
     const now = Date.now();
     if (!bypassCooldown && lastGustavoAt && now < lastGustavoAt + PRO_MAX_COOLDOWN_MS) {
@@ -285,14 +289,17 @@
     gustavoEndsAt = now + PRO_MAX_DURATION_MS;
     if (proMaxActive) { proMaxActive = false; proMaxEndsAt = 0; }
     syncAll();
-    try { window.ReelsAudio?.playAtomicSiren(10); } catch {}
+    try { window.ReelsAudio?.stopSiren(); } catch {}
+    try {
+      window.ReelsAudio?.playGustavoSound(chrome.runtime.getURL(GUSTAVO_SOUND_FILE));
+    } catch {}
     return true;
   }
 
   function stopGustavo() {
     gustavoActive = false;
     gustavoEndsAt = 0;
-    try { window.ReelsAudio?.stopSiren(); } catch {}
+    try { window.ReelsAudio?.stopGustavoSound(); } catch {}
     syncAll();
   }
 
@@ -579,12 +586,13 @@
       proMaxActive = false;
       proMaxEndsAt = 0;
       try { window.ReelsAudio?.stopSiren(); } catch {}
+      try { window.ReelsAudio?.stopGustavoSound(); } catch {}
       changed = true;
     }
     if (gustavoActive && now >= gustavoEndsAt) {
       gustavoActive = false;
       gustavoEndsAt = 0;
-      if (!proMaxActive) { try { window.ReelsAudio?.stopSiren(); } catch {} }
+      try { window.ReelsAudio?.stopGustavoSound(); } catch {}
       changed = true;
     }
     if (pauseActive && now >= pauseEndsAt) {

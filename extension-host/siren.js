@@ -201,6 +201,50 @@
     });
   }
 
+  // REELS DO GUSTAVO sound: dedicated channel, independent from the PRO MAX
+  // alarm and from the reaction audios, playing the bundled audio from the
+  // YouTube Short MBomkzK4amI once until it naturally ends.
+  let gustavoEl = null;
+
+  function stopGustavoSound() {
+    if (!gustavoEl) return;
+    const el = gustavoEl;
+    gustavoEl = null;
+    try {
+      el.onended = null;
+      el.onerror = null;
+      el.pause();
+      el.currentTime = 0;
+      el.volume = 1;
+    } catch {}
+  }
+
+  function playGustavoSound(src) {
+    stopGustavoSound();
+    if (!src) return false;
+    try {
+      const el = new Audio(src);
+      gustavoEl = el;
+      el.preload = 'auto';
+      el.volume = 1;
+      const clear = () => {
+        if (gustavoEl === el) {
+          el.onended = null;
+          el.onerror = null;
+          gustavoEl = null;
+        }
+      };
+      el.onended = clear;
+      el.onerror = clear;
+      const p = el.play();
+      if (p && typeof p.catch === 'function') p.catch(clear);
+      return true;
+    } catch {
+      gustavoEl = null;
+      return false;
+    }
+  }
+
   // Reaction sound (e.g. arthur esvael.mp3): plays inside the offscreen document so
   // the host page's security policy / autoplay rules can never block the audio.
   // Optional maxMs cuts the sound short (reaction 1 lasts only 5s).
@@ -252,5 +296,5 @@
     }
   }
 
-  window.ReelsAudio = { playAtomicSiren, stopSiren, playHostChime, playReactionAudio, stopReactionAudio };
+  window.ReelsAudio = { playAtomicSiren, stopSiren, playGustavoSound, stopGustavoSound, playHostChime, playReactionAudio, stopReactionAudio };
 })();

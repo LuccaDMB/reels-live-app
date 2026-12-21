@@ -5,8 +5,9 @@ const GIF_ASSETS = {
   art: 'assets/gem-fanart.gif'
 };
 
-// REELS DO GUSTAVO: same fullscreen show/siren as PRO MAX, but with two muted
-// videos + the Tenor dog gif as the flip art, and it never grants a vote.
+// REELS DO GUSTAVO: same fullscreen show/cooldown as PRO MAX (own sound from
+// the YouTube Short MBomkzK4amI), with two muted videos + the Tenor dog gif as
+// the flip art, and it never grants a vote.
 const GUSTAVO_ASSETS = {
   vid1: { path: 'assets/gustavo/1.mp4', mime: 'video/mp4' },
   vid2: { path: 'assets/gustavo/2.mp4', mime: 'video/mp4' },

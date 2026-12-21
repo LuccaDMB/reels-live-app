@@ -9,8 +9,9 @@
   };
   const PLACEHOLDER_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
 
-  // REELS DO GUSTAVO: same show/siren/cooldown as PRO MAX but with two muted
-  // videos + the Tenor dog gif as the flip art, and it never grants a vote.
+  // REELS DO GUSTAVO: same show/cooldown as PRO MAX but with two muted videos +
+  // the Tenor dog gif as the flip art (sound comes from the offscreen engine),
+  // and it never grants a vote.
   const GUSTAVO_MEDIA_PATHS = {
     vid1: 'assets/gustavo/1.mp4',
     vid2: 'assets/gustavo/2.mp4',
@@ -560,9 +561,10 @@
   }
 
   // ---------------------------------------------------------------------------
-  // REELS DO GUSTAVO: same fullscreen show/siren/cooldown as PRO MAX, with two
-  // muted looping videos instead of the GEM gifs and the Tenor dog gif as the
-  // flipping art. Purely visual: no vote and no Melhores/archive entry.
+  // REELS DO GUSTAVO: same show/cooldown as PRO MAX (own sound from the YouTube
+  // Short MBomkzK4amI), with two muted looping videos instead of the GEM gifs
+  // and the Tenor dog gif as the flipping art. Purely visual: no vote and no
+  // Melhores/archive entry.
   // ---------------------------------------------------------------------------
   function stopGustavoVideos() {
     if (!shadow) return;

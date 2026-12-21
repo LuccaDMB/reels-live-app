@@ -186,6 +186,12 @@
       color: #111;
     }
     .big-btn.pause:hover .big-sub { color: #3b2f05; }
+    .big-btn.react:hover {
+      background: linear-gradient(160deg, rgba(234,179,8,0.92), rgba(146,110,6,0.94));
+      border-color: rgba(254,240,138,0.7);
+      color: #111;
+    }
+    .big-btn.react:hover .big-sub { color: #3b2f05; }
     .big-btn.reel:hover {
       background: linear-gradient(160deg, rgba(14,165,233,0.9), rgba(12,74,110,0.94));
       border-color: rgba(125,211,252,0.7);
@@ -273,6 +279,22 @@
       font-weight: 800;
       cursor: pointer;
     }
+    .react-list { display: flex; flex-direction: column; gap: 8px; }
+    .react-opt {
+      width: 100%;
+      text-align: left;
+      padding: 12px 14px;
+      border-radius: 11px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.08);
+      color: #e2e8f0;
+      font: inherit;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background .14s ease, border-color .14s ease, color .14s ease;
+    }
+    .react-opt:hover { background: rgba(250,204,21,0.18); border-color: rgba(250,204,21,0.5); color: #fde047; }
 
     .toast {
       position: fixed;
@@ -331,6 +353,10 @@
 
     <!-- Big centered buttons (hidden until host clicks "Começar Reels") -->
     <section id="dock" class="actions">
+      <button id="reactBtn" class="big-btn react" type="button">
+        <span class="big-ico">📢</span>
+        <span class="big-label">Reações</span>
+      </button>
       <button id="skipBtn" class="big-btn skip" type="button">
         <span class="big-ico">⏭</span>
         <span class="big-label">Skipar Reel</span>
@@ -370,11 +396,24 @@
     </div>
   </div>
 
+  <div id="reactPop" class="pause-modal">
+    <div class="pause-card">
+      <div class="pop-title">Reações</div>
+      <div class="react-list">
+        <button type="button" class="react-opt" data-reaction="arthur">1 - arthur esvael</button>
+        <button type="button" class="react-opt" data-reaction="showdebola">2 - show de bola</button>
+      </div>
+      <div class="pop-actions" style="margin-top:12px;">
+        <button type="button" id="cancelReactBtn" class="cancel-btn">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script>window.REELS_HOST_MODE = true;</script>
-  <script src="/reels-live-app/js/web-shared.js?v=20261220-2"></script>
-  <script src="/reels-live-app/js/web-viewer.js?v=20261220-2"></script>
+  <script src="/reels-live-app/js/web-shared.js?v=20261220-3"></script>
+  <script src="/reels-live-app/js/web-viewer.js?v=20261220-3"></script>
 </body>
 </html>

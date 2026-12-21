@@ -3,6 +3,8 @@
   const HOST_PEER_ID = 'reelslive-luccadmb-main';
   const PRO_MAX_DURATION_MS = 10000;
   const PRO_MAX_COOLDOWN_MS = 8000;
+  const REACTION_IDS = new Set(['arthur', 'showdebola']);
+  const REACTION_AUDIO_FILES = { arthur: 'assets/reactions/arthur-esvael.mp3' };
 
   const VIEWER_STALE_MS = 15000; // drop viewers that stop pinging (closed tab / lost network)
 
@@ -337,6 +339,11 @@
       entry.votes.set(viewerId, score);
       conn.send({ type: 'toast', message: `⭐ Nota ${score}/5 enviada!` });
       syncAll();
+    } else if (data.type === 'reaction') {
+      const reaction = String(data.reaction || '');
+      if (!REACTION_IDS.has(reaction)) return;
+      chrome.runtime.sendMessage({ type: 'TRIGGER_REACTION', reaction }).catch(() => {});
+      conn.send({ type: 'toast', message: '📢 Reação enviada!' });
     }
   }
 
@@ -380,6 +387,26 @@
 
     if (msg.type === 'GET_STATE') {
       sendResponse(getHostSnapshot());
+      return true;
+    }
+
+    if (msg.type === 'PLAY_REACTION_AUDIO') {
+      const file = REACTION_AUDIO_FILES[msg.reaction];
+      if (file) {
+        const url = chrome.runtime.getURL(file);
+        const reaction = msg.reaction;
+        const seq = msg.seq;
+        window.ReelsAudio?.playReactionAudio(url, () => {
+          chrome.runtime.sendMessage({ type: 'REACTION_AUDIO_ENDED', reaction, seq }).catch(() => {});
+        });
+      }
+      sendResponse({ ok: true });
+      return true;
+    }
+
+    if (msg.type === 'STOP_REACTION_AUDIO') {
+      window.ReelsAudio?.stopReactionAudio();
+      sendResponse({ ok: true });
       return true;
     }
 

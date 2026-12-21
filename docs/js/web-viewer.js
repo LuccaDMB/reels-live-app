@@ -30,6 +30,9 @@
   const pauseReason = el('pauseReason');
   const sendPauseBtn = el('sendPauseBtn');
   const cancelPauseBtn = el('cancelPauseBtn');
+  const reactBtn = el('reactBtn');
+  const reactPop = el('reactPop');
+  const cancelReactBtn = el('cancelReactBtn');
   const toastEl = el('toast');
 
   let peer = null;
@@ -133,6 +136,7 @@
 
     if (!streaming) {
       pausePop.classList.remove('open');
+      reactPop.classList.remove('open');
       statusTitle.textContent = 'Aguardando o host…';
       statusSub.innerHTML = 'Os botões aparecerão aqui assim que o host clicar em <strong>Começar Reels</strong>.';
       hideReelEmbed();
@@ -238,7 +242,28 @@
     if (e.target === pausePop) pausePop.classList.remove('open');
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') pausePop.classList.remove('open');
+    if (e.key === 'Escape') {
+      pausePop.classList.remove('open');
+      reactPop.classList.remove('open');
+    }
+  });
+
+  reactBtn.addEventListener('click', () => reactPop.classList.toggle('open'));
+  cancelReactBtn.addEventListener('click', () => reactPop.classList.remove('open'));
+  reactPop.addEventListener('click', (e) => {
+    if (e.target === reactPop) reactPop.classList.remove('open');
+  });
+  document.querySelectorAll('.react-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const reaction = btn.dataset.reaction || '';
+      if (!reaction) return;
+      if (!send({ type: 'reaction', reaction })) {
+        showToast('Sem conexão com o host.');
+        return;
+      }
+      reactPop.classList.remove('open');
+      showToast('📢 Reação enviada!');
+    });
   });
 
   sendPauseBtn.addEventListener('click', () => {

@@ -9,6 +9,7 @@
   let shadow = null;
   let pauseOpen = false;
   let rateOpen = false;
+  let reactOpen = false;
   let selectedSec = 60;
   let toastTimer = null;
 
@@ -58,6 +59,7 @@
         .btn.promax:hover { background: rgba(220, 38, 38, 0.85); border-color: rgba(254,202,202,0.7); }
         .btn.pause:hover { background: rgba(234, 179, 8, 0.85); color: #111; }
         .btn.rate:hover { background: rgba(234, 179, 8, 0.85); color: #111; }
+        .btn.react:hover { background: rgba(234, 179, 8, 0.85); color: #111; }
         .sub { font-size: 9px; font-weight: 800; margin-top: 2px; opacity: 0.9; letter-spacing: 0; }
         .panel {
           position: absolute; right: 54px; top: 50%; transform: translateY(-50%);
@@ -70,6 +72,15 @@
         }
         .panel.open { display: block; }
         .rate-panel { width: 210px; text-align: center; }
+        .react-panel { width: 210px; }
+        .react-item {
+          display: block; width: 100%; text-align: left; margin-top: 5px;
+          padding: 7px 9px; border-radius: 8px; cursor: pointer;
+          border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.08);
+          color: #e2e8f0; font-size: 11px; font-weight: 700;
+          transition: background .12s ease, border-color .12s ease, color .12s ease;
+        }
+        .react-item:hover { background: rgba(250,204,21,0.18); border-color: rgba(250,204,21,0.5); color: #fde047; }
         .rate-stars { display: flex; justify-content: center; gap: 4px; }
         .rate-star {
           border: 0; background: transparent; color: rgba(255,255,255,0.28);
@@ -105,6 +116,9 @@
         .toast.show { display: block; }
       </style>
       <div class="wrap">
+        <button class="btn react" id="bReact" title="Reações">
+          <span>📢</span><span class="sub">REAÇÃO</span>
+        </button>
         <button class="btn skip" id="bSkip" title="Skipar Reels (metade precisa votar)">
           <span>⏭</span><span class="sub" id="skipSub">0/1</span>
         </button>
@@ -142,9 +156,36 @@
             <button type="button" class="rate-star" data-score="5" title="5 estrelas" aria-label="5 estrelas">★</button>
           </div>
         </div>
+        <div class="panel react-panel" id="xPanel">
+          <div class="p-title">Reações</div>
+          <button type="button" class="react-item" data-reaction="arthur">1 - arthur esvael</button>
+          <button type="button" class="react-item" data-reaction="showdebola">2 - show de bola</button>
+        </div>
         <div class="toast" id="toast"></div>
       </div>
     `;
+
+    shadow.getElementById('bReact').addEventListener('click', () => {
+      reactOpen = !reactOpen;
+      pauseOpen = false;
+      rateOpen = false;
+      shadow.getElementById('pPanel').classList.remove('open');
+      shadow.getElementById('rPanel').classList.remove('open');
+      shadow.getElementById('xPanel').classList.toggle('open', reactOpen);
+    });
+
+    shadow.querySelectorAll('.react-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const reaction = btn.dataset.reaction || '';
+        if (!reaction) return;
+        chrome.runtime.sendMessage({ type: 'VIEWER_ACTION', payload: { type: 'reaction', reaction } }, (r) => {
+          if (!r?.ok) { showToast('Sem conexão com o host.'); return; }
+          reactOpen = false;
+          shadow.getElementById('xPanel').classList.remove('open');
+          showToast('📢 Reação enviada!');
+        });
+      });
+    });
 
     shadow.getElementById('bSkip').addEventListener('click', () => {
       chrome.runtime.sendMessage({ type: 'VIEWER_ACTION', payload: { type: 'skip_vote' } }).catch(() => {});
@@ -159,14 +200,18 @@
     shadow.getElementById('bPause').addEventListener('click', () => {
       pauseOpen = !pauseOpen;
       rateOpen = false;
+      reactOpen = false;
       shadow.getElementById('rPanel').classList.remove('open');
+      shadow.getElementById('xPanel').classList.remove('open');
       shadow.getElementById('pPanel').classList.toggle('open', pauseOpen);
     });
 
     shadow.getElementById('bRate').addEventListener('click', () => {
       rateOpen = !rateOpen;
       pauseOpen = false;
+      reactOpen = false;
       shadow.getElementById('pPanel').classList.remove('open');
+      shadow.getElementById('xPanel').classList.remove('open');
       shadow.getElementById('rPanel').classList.toggle('open', rateOpen);
     });
 
@@ -225,9 +270,11 @@
       if (hostEl) hostEl.style.display = 'none';
       pauseOpen = false;
       rateOpen = false;
+      reactOpen = false;
       if (shadow) {
         shadow.getElementById('pPanel')?.classList.remove('open');
         shadow.getElementById('rPanel')?.classList.remove('open');
+        shadow.getElementById('xPanel')?.classList.remove('open');
       }
       return;
     }

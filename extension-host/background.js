@@ -5,6 +5,22 @@ const GIF_ASSETS = {
   art: 'assets/gem-fanart.gif'
 };
 
+// Reactions: triggered by the host or any spectator, displayed ONLY on the host
+// screen (the host extension overlay). The mp3 always plays through the offscreen
+// audio engine so the page can never block the sound.
+const REACTION_ASSETS = {
+  arthur: {
+    label: '1 - arthur esvael',
+    image: 'assets/reactions/arthur-esvael.jpg',
+    audio: 'assets/reactions/arthur-esvael.mp3'
+  },
+  showdebola: {
+    label: '2 - show de bola',
+    video: 'assets/reactions/show-de-bola.mp4'
+  }
+};
+let reactionSeq = 0;
+
 const GITHUB_REPO = 'LuccaDMB/reels-live-app';
 const GITHUB_BRANCH = 'main';
 const TOP_REELS_PATH = 'docs/melhores.json';
@@ -46,6 +62,37 @@ function getProMaxGifDataUrls() {
     })).catch(() => ({ alarm: '', alert: '', art: '' }));
   }
   return gifDataUrlsPromise;
+}
+
+// Reaction media handed to the content script as data: URLs (Instagram's CSP
+// allows them), same trick as the PRO MAX GIFs.
+let reactionImagePromise = null;
+function getReactionImageDataUrl() {
+  if (!reactionImagePromise) {
+    reactionImagePromise = fetch(chrome.runtime.getURL(REACTION_ASSETS.arthur.image))
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      })
+      .then((buf) => `data:image/jpeg;base64,${arrayBufferToBase64(buf)}`)
+      .catch(() => '');
+  }
+  return reactionImagePromise;
+}
+
+// Only used as a fallback if the content script cannot build a blob: URL itself.
+let reactionVideoPromise = null;
+function getReactionVideoDataUrl() {
+  if (!reactionVideoPromise) {
+    reactionVideoPromise = fetch(chrome.runtime.getURL(REACTION_ASSETS.showdebola.video))
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      })
+      .then((buf) => `data:video/mp4;base64,${arrayBufferToBase64(buf)}`)
+      .catch(() => '');
+  }
+  return reactionVideoPromise;
 }
 
 function utf8ToBase64(str) {
@@ -400,6 +447,24 @@ async function broadcastOverlayToActiveTabs(state) {
 
 let lastReelTabId = null;
 
+// One-off broadcasts (reactions) — same tab coverage + auto-inject as the state sync.
+async function broadcastToOverlayTabs(message) {
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      if (!tab.id || !isInjectableUrl(tab.url)) continue;
+      try {
+        await chrome.tabs.sendMessage(tab.id, message);
+      } catch {
+        try {
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['host-overlay.js'] });
+          await chrome.tabs.sendMessage(tab.id, message);
+        } catch {}
+      }
+    }
+  } catch {}
+}
+
 // Pause opens the real YouTube page in a new tab so the song plays with sound
 // (embedded iframes inside the extension overlay were blocked from autoplaying).
 const PAUSE_YT_URL = 'https://www.youtube.com/watch?v=q1X43lcU7Ck&t=6s&autoplay=1';
@@ -496,6 +561,42 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === 'GET_PROMAX_GIFS') {
     getProMaxGifDataUrls().then((urls) => sendResponse(urls)).catch(() => sendResponse({ alarm: '', alert: '', art: '' }));
     return true;
+  }
+
+  if (msg?.type === 'GET_REACTION_MEDIA') {
+    getReactionImageDataUrl().then((image) => sendResponse({ image })).catch(() => sendResponse({ image: '' }));
+    return true;
+  }
+
+  if (msg?.type === 'GET_REACTION_VIDEO') {
+    getReactionVideoDataUrl().then((video) => sendResponse({ video })).catch(() => sendResponse({ video: '' }));
+    return true;
+  }
+
+  if (msg?.type === 'TRIGGER_REACTION') {
+    const reaction = String(msg.reaction || '');
+    const entry = REACTION_ASSETS[reaction];
+    if (!entry) {
+      sendResponse({ ok: false, reason: 'unknown_reaction' });
+      return true;
+    }
+    reactionSeq++;
+    const seq = reactionSeq;
+    broadcastToOverlayTabs({ type: 'SHOW_REACTION', reaction, seq });
+    ensureOffscreen().then(() => {
+      if (entry.audio) {
+        chrome.runtime.sendMessage({ target: 'host-offscreen', type: 'PLAY_REACTION_AUDIO', reaction, seq }).catch(() => {});
+      } else {
+        chrome.runtime.sendMessage({ target: 'host-offscreen', type: 'STOP_REACTION_AUDIO' }).catch(() => {});
+      }
+    });
+    sendResponse({ ok: true, seq });
+    return true;
+  }
+
+  if (msg?.type === 'REACTION_AUDIO_ENDED') {
+    broadcastToOverlayTabs({ type: 'REACTION_ENDED', reaction: String(msg.reaction || ''), seq: msg.seq });
+    return;
   }
 
   if (msg?.type === 'PUBLISH_TOP_REELS') {

@@ -201,5 +201,51 @@
     });
   }
 
-  window.ReelsAudio = { playAtomicSiren, stopSiren, playHostChime };
+  // Reaction sound (e.g. arthur esvael.mp3): plays inside the offscreen document so
+  // the host page's security policy / autoplay rules can never block the audio.
+  let reactionEl = null;
+
+  function stopReactionAudio() {
+    if (!reactionEl) return;
+    try {
+      reactionEl.onended = null;
+      reactionEl.onerror = null;
+      reactionEl.pause();
+      reactionEl.currentTime = 0;
+    } catch {}
+    reactionEl = null;
+  }
+
+  function playReactionAudio(src, onEnded) {
+    stopReactionAudio();
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      const el = reactionEl;
+      reactionEl = null;
+      if (el) {
+        try {
+          el.onended = null;
+          el.onerror = null;
+          el.pause();
+        } catch {}
+      }
+      try { if (typeof onEnded === 'function') onEnded(); } catch {}
+    };
+    try {
+      const el = new Audio(src);
+      reactionEl = el;
+      el.preload = 'auto';
+      el.volume = 1;
+      el.onended = finish;
+      el.onerror = finish;
+      const p = el.play();
+      if (p && typeof p.catch === 'function') p.catch(finish);
+    } catch {
+      finish();
+    }
+  }
+
+  window.ReelsAudio = { playAtomicSiren, stopSiren, playHostChime, playReactionAudio, stopReactionAudio };
 })();

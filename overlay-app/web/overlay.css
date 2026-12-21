@@ -40,6 +40,7 @@ html, body {
 .btn.pmbtn:hover { background: rgba(220, 38, 38, 0.9); border-color: rgba(254,202,202,0.78); }
 .btn.pause:hover { background: rgba(234, 179, 8, 0.92); border-color: rgba(253,224,71,0.78); color: #111; }
 .btn.rate:hover { background: rgba(234, 179, 8, 0.92); border-color: rgba(253,224,71,0.78); color: #111; }
+.btn.react:hover { background: rgba(234, 179, 8, 0.92); border-color: rgba(253,224,71,0.78); color: #111; }
 .btn.reel:hover { background: rgba(59, 130, 246, 0.92); border-color: rgba(191,219,254,0.78); }
 .sub { font-size: 9px; font-weight: 800; margin-top: 2px; opacity: 0.92; letter-spacing: 0; }
 
@@ -53,6 +54,15 @@ html, body {
 }
 .panel.open { display: block; }
 .panel.rate-panel { width: 210px; text-align: center; }
+.panel.react-panel { width: 210px; }
+.react-item {
+  display: block; width: 100%; text-align: left; margin-top: 5px;
+  padding: 7px 9px; border-radius: 8px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.08);
+  color: #e2e8f0; font-size: 11px; font-weight: 700;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+.react-item:hover { background: rgba(250,204,21,0.18); border-color: rgba(250,204,21,0.5); color: #fde047; }
 .rate-stars { display: flex; justify-content: center; gap: 4px; }
 .rate-star {
   border: 0; background: transparent; color: rgba(255,255,255,0.28);

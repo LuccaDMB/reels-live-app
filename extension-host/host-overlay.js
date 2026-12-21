@@ -22,6 +22,20 @@
   let reelCopyTimer = null;
   let reelCopyNotice = '';
 
+  // Reactions state (host screen only).
+  let reactOpen = false;
+  let reactSeq = 0;
+  let reactActive = false;
+  let reactHiding = false;
+  let reactHideTimer = null;
+  let currentReaction = '';
+  let reactionImage = '';
+  let reactionImageRequested = false;
+  let reactionVideoUrl = '';
+  let reactionVideoRequested = false;
+  let reactionVideoDataUrl = '';
+  let reactionVideoDataRequested = false;
+
   // Pause any reel playing in Instagram tabs when the host/pause is active.
   // After the pause ends the video stays paused; we only stop enforcing it.
   const IS_INSTAGRAM = /(^|\.)instagram\.com$/i.test(location.hostname);
@@ -301,10 +315,41 @@
           border: 2px solid #facc15; color: #fde047; font-family: ui-monospace, Consolas, monospace;
           font-size: 1.25rem; font-weight: 800; padding: 7px 14px; border-radius: 12px; z-index: 45;
         }
+
+        /* REAÇÕES: menu + full-screen centered media at 40% opacity, auto-fade when media ends */
+        .react-panel { width: 225px; }
+        .react-item {
+          display: block; width: 100%; text-align: left; margin-top: 5px;
+          padding: 7px 9px; border-radius: 8px; cursor: pointer;
+          border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.08);
+          color: #e2e8f0; font-size: 11px; font-weight: 700;
+          transition: background .12s ease, border-color .12s ease, color .12s ease;
+        }
+        .react-item:hover { background: rgba(250,204,21,0.18); border-color: rgba(250,204,21,0.5); color: #fde047; }
+        .d-btn.react:hover { background: rgba(234, 179, 8, 0.86); color: #111; }
+        .react-layer {
+          position: fixed; inset: 0; z-index: 60;
+          display: flex; align-items: center; justify-content: center;
+          pointer-events: none; background: transparent;
+          opacity: 0; visibility: hidden;
+          transition: opacity .45s ease, visibility 0s linear .45s;
+        }
+        .react-layer.on {
+          opacity: 1; visibility: visible;
+          transition: opacity .45s ease, visibility 0s linear 0s;
+        }
+        .react-media {
+          width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;
+          object-fit: contain; display: none; opacity: 0.4;
+          background: transparent; border: 0; outline: none;
+        }
       </style>
 
       <!-- Host floating translucent dock (right side) -->
       <div class="dock" id="dock">
+        <button class="d-btn react" id="hReact" title="Reações">
+          <span>📢</span><span class="d-sub">REAÇÃO</span>
+        </button>
         <button class="d-btn skip" id="hSkip" title="Votar para Skipar (seu voto vale igual ao dos outros)">
           <span>⏭</span><span class="d-sub" id="hSkipSub">0/1</span>
         </button>
@@ -331,6 +376,11 @@
           <div class="p-head" style="margin-top:4px;">Pedidos recebidos</div>
           <div id="hReqList" class="muted">Nenhum pedido pendente.</div>
         </div>
+        <div class="panel react-panel" id="hReactPanel">
+          <div class="p-head">Reações</div>
+          <button type="button" class="react-item" data-reaction="arthur">1 - arthur esvael</button>
+          <button type="button" class="react-item" data-reaction="showdebola">2 - show de bola</button>
+        </div>
       </div>
 
       <!-- PRO MAX layer (bundled GIFs bypass Instagram CSP!) -->
@@ -350,6 +400,12 @@
         <button class="close-btn" id="psClose">Encerrar Pausa</button>
         <div class="timer" id="psTimer">01:00</div>
       </div>
+
+      <!-- REAÇÕES layer: full-screen centered media at 40% opacity (auto-fades, no manual close) -->
+      <div class="react-layer" id="reactLayer">
+        <img class="react-media" id="reactImg" alt="">
+        <video class="react-media" id="reactVideo" playsinline></video>
+      </div>
     `;
 
     const sendCmd = (payload) => chrome.runtime.sendMessage({ type: 'HOST_CMD', payload }).catch(() => {});
@@ -364,7 +420,24 @@
     });
     shadow.getElementById('hPause').addEventListener('click', () => {
       pauseOpen = !pauseOpen;
+      reactOpen = false;
+      shadow.getElementById('hReactPanel').classList.remove('open');
       shadow.getElementById('hPanel').classList.toggle('open', pauseOpen);
+    });
+    shadow.getElementById('hReact').addEventListener('click', () => {
+      reactOpen = !reactOpen;
+      pauseOpen = false;
+      shadow.getElementById('hPanel').classList.remove('open');
+      shadow.getElementById('hReactPanel').classList.toggle('open', reactOpen);
+    });
+    shadow.querySelectorAll('.react-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const reaction = btn.dataset.reaction || '';
+        reactOpen = false;
+        shadow.getElementById('hReactPanel').classList.remove('open');
+        if (!reaction) return;
+        chrome.runtime.sendMessage({ type: 'TRIGGER_REACTION', reaction }).catch(() => {});
+      });
     });
     shadow.querySelectorAll('.chip').forEach((ch) => {
       ch.addEventListener('click', () => {
@@ -430,6 +503,218 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // REAÇÕES: full-screen centered media at 40% opacity. Image reaction plays its
+  // mp3 through the offscreen audio engine and fades when the audio ends; the
+  // video reaction fades when the video itself ends. Always auto-fade, no close.
+  // ---------------------------------------------------------------------------
+  function getReactEls() {
+    return {
+      layer: shadow?.getElementById('reactLayer'),
+      img: shadow?.getElementById('reactImg'),
+      video: shadow?.getElementById('reactVideo')
+    };
+  }
+
+  function stopReactionVideo() {
+    const { video } = getReactEls();
+    if (!video) return;
+    try {
+      video.onended = null;
+      video.onerror = null;
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    } catch {}
+  }
+
+  function loadReactionImage() {
+    if (reactionImage || reactionImageRequested) return;
+    reactionImageRequested = true;
+    try {
+      chrome.runtime.sendMessage({ type: 'GET_REACTION_MEDIA' }, (res) => {
+        if (chrome.runtime.lastError || !res?.image) {
+          reactionImageRequested = false;
+          return;
+        }
+        reactionImage = res.image;
+        const { img } = getReactEls();
+        if (img && currentReaction === 'arthur' && reactActive && !reactHiding) {
+          img.src = reactionImage;
+        }
+      });
+    } catch {
+      reactionImageRequested = false;
+    }
+  }
+
+  function requestReactionVideoDataUrl(applyIfStillWanted) {
+    if (reactionVideoDataUrl) {
+      applyIfStillWanted(reactionVideoDataUrl);
+      return;
+    }
+    if (reactionVideoDataRequested) return;
+    reactionVideoDataRequested = true;
+    try {
+      chrome.runtime.sendMessage({ type: 'GET_REACTION_VIDEO' }, (res) => {
+        if (chrome.runtime.lastError || !res?.video) {
+          reactionVideoDataRequested = false;
+          if (currentReaction === 'showdebola' && reactActive) hideReaction();
+          return;
+        }
+        reactionVideoDataUrl = res.video;
+        applyIfStillWanted(reactionVideoDataUrl);
+      });
+    } catch {
+      reactionVideoDataRequested = false;
+    }
+  }
+
+  function applyReactionVideoSrc(src, kind) {
+    const { video } = getReactEls();
+    if (!video) return;
+    video.onended = () => hideReaction();
+    video.onerror = () => {
+      if (kind === 'blob' && !reactionVideoDataRequested) {
+        requestReactionVideoDataUrl((dataUrl) => {
+          if (currentReaction === 'showdebola' && reactActive && !reactHiding) {
+            applyReactionVideoSrc(dataUrl, 'data');
+          }
+        });
+        return;
+      }
+      hideReaction();
+    };
+    try {
+      video.muted = false;
+      video.src = src;
+      video.currentTime = 0;
+      const p = video.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          if (currentReaction !== 'showdebola' || !reactActive) return;
+          // Viewers can trigger while the host is idle; if autoplay with sound is
+          // blocked, fall back to muted so the video still appears.
+          try {
+            video.muted = true;
+            video.play().catch(() => hideReaction());
+          } catch {
+            hideReaction();
+          }
+        });
+      }
+    } catch {
+      hideReaction();
+    }
+  }
+
+  function playReactionVideo() {
+    const { video } = getReactEls();
+    if (!video) return;
+    if (reactionVideoUrl) {
+      applyReactionVideoSrc(reactionVideoUrl, 'blob');
+      return;
+    }
+    if (reactionVideoDataUrl) {
+      applyReactionVideoSrc(reactionVideoDataUrl, 'data');
+      return;
+    }
+    if (reactionVideoRequested) return;
+    reactionVideoRequested = true;
+    const applyIfStillWanted = (src) => {
+      if (currentReaction === 'showdebola' && reactActive && !reactHiding) {
+        applyReactionVideoSrc(src, 'blob');
+      }
+    };
+    try {
+      fetch(chrome.runtime.getURL('assets/reactions/show-de-bola.mp4'))
+        .then((r) => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.blob();
+        })
+        .then((blob) => {
+          reactionVideoUrl = URL.createObjectURL(blob);
+          applyIfStillWanted(reactionVideoUrl);
+        })
+        .catch(() => {
+          reactionVideoRequested = false;
+          if (currentReaction === 'showdebola' && reactActive && !reactHiding) {
+            requestReactionVideoDataUrl((dataUrl) => {
+              if (currentReaction === 'showdebola' && reactActive && !reactHiding) {
+                applyReactionVideoSrc(dataUrl, 'data');
+              }
+            });
+          }
+        });
+    } catch {
+      reactionVideoRequested = false;
+      requestReactionVideoDataUrl((dataUrl) => {
+        if (currentReaction === 'showdebola' && reactActive && !reactHiding) {
+          applyReactionVideoSrc(dataUrl, 'data');
+        }
+      });
+    }
+  }
+
+  function showReaction(reaction, seq) {
+    if (reaction !== 'arthur' && reaction !== 'showdebola') return;
+    if (document.visibilityState !== 'visible') return;
+    ensureShadow();
+    if (!shadow) return;
+    rootHost.style.display = 'block';
+    reactActive = true;
+    reactHiding = false;
+    reactSeq = seq;
+    currentReaction = reaction;
+    reactOpen = false;
+    clearTimeout(reactHideTimer);
+    const reactPanel = shadow.getElementById('hReactPanel');
+    if (reactPanel) reactPanel.classList.remove('open');
+
+    const layer = shadow.getElementById('reactLayer');
+    const img = shadow.getElementById('reactImg');
+    const video = shadow.getElementById('reactVideo');
+    if (!layer || !img || !video) return;
+
+    stopReactionVideo();
+    try { img.onerror = null; img.removeAttribute('src'); } catch {}
+    img.style.display = 'none';
+    video.style.display = 'none';
+
+    if (reaction === 'arthur') {
+      loadReactionImage();
+      img.onerror = () => { if (reactSeq === seq) hideReaction(); };
+      if (reactionImage) img.src = reactionImage;
+      img.style.display = 'block';
+      layer.classList.add('on');
+    } else {
+      video.style.display = 'block';
+      layer.classList.add('on');
+      playReactionVideo();
+    }
+  }
+
+  function hideReaction() {
+    if (!reactActive || reactHiding) return;
+    reactHiding = true;
+    const layer = shadow?.getElementById('reactLayer');
+    if (layer) layer.classList.remove('on');
+    clearTimeout(reactHideTimer);
+    reactHideTimer = setTimeout(() => {
+      reactHiding = false;
+      reactActive = false;
+      currentReaction = '';
+      stopReactionVideo();
+      const { img, video } = getReactEls();
+      if (img) {
+        img.style.display = 'none';
+        try { img.removeAttribute('src'); } catch {}
+      }
+      if (video) video.style.display = 'none';
+      refreshState();
+    }, 520);
+  }
+
   function renderRequests(reqs) {
     const list = shadow?.getElementById('hReqList');
     if (!list) return;
@@ -474,7 +759,15 @@
     const showDock = streaming && !showPm && !showPs && isVisible;
 
     if (!showPm && !showPs && !showDock) {
-      if (rootHost) rootHost.style.display = 'none';
+      if (rootHost && !reactActive) rootHost.style.display = 'none';
+      if (reactActive && shadow) {
+        // Keep the reaction on screen while the rest of the overlay goes idle.
+        shadow.getElementById('dock').classList.remove('active');
+        shadow.getElementById('hPanel').classList.remove('open');
+        shadow.getElementById('hReactPanel').classList.remove('open');
+        shadow.getElementById('pm').classList.remove('active');
+        shadow.getElementById('ps').classList.remove('active');
+      }
       lastPauseActive = false;
       if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
       return;
@@ -490,8 +783,12 @@
     // Dock updates
     const dock = shadow.getElementById('dock');
     dock.classList.toggle('active', showDock);
-    if (!showDock) pauseOpen = false;
+    if (!showDock) {
+      pauseOpen = false;
+      reactOpen = false;
+    }
     shadow.getElementById('hPanel').classList.toggle('open', showDock && pauseOpen);
+    shadow.getElementById('hReactPanel').classList.toggle('open', showDock && reactOpen);
 
     const hSkip = shadow.getElementById('hSkip');
     hSkip.classList.toggle('voted', !!state.mySkipVote);
@@ -537,6 +834,10 @@
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type === 'HOST_OVERLAY_STATE') {
       applyState(msg.state);
+    } else if (msg?.type === 'SHOW_REACTION') {
+      showReaction(msg.reaction, msg.seq);
+    } else if (msg?.type === 'REACTION_ENDED') {
+      if (msg.seq === reactSeq) hideReaction();
     }
   });
 

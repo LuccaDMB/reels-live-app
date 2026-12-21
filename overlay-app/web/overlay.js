@@ -19,6 +19,8 @@
   const $ = (id) => document.getElementById(id);
   const wrap = $('wrap');
   const grip = $('grip');
+  const bReact = $('bReact');
+  const xPanel = $('xPanel');
   const bSkip = $('bSkip');
   const skipSub = $('skipSub');
   const bPm = $('bPm');
@@ -59,6 +61,7 @@
   let reconnectTimer = null;
   let pauseOpen = false;
   let rateOpen = false;
+  let reactOpen = false;
   let selectedSec = 60;
   let toastTimer = null;
   let hiddenByUser = false;
@@ -236,6 +239,10 @@
       rateOpen = false;
       rPanel.classList.remove('open');
     }
+    if (reactOpen) {
+      reactOpen = false;
+      xPanel.classList.remove('open');
+    }
   }
 
   function collectRects() {
@@ -256,6 +263,7 @@
       out.push(`${x},${y},${w},${h},${rad}`);
     };
     add(grip, 2, 9);
+    add(bReact, 2, 13);
     add(bSkip, 2, 13);
     add(bPm, 2, 13);
     add(bPause, 2, 13);
@@ -263,6 +271,7 @@
     if (bReel.style.display !== 'none') add(bReel, 2, 13);
     if (pPanel.classList.contains('open')) add(pPanel, 2, 13);
     if (rPanel.classList.contains('open')) add(rPanel, 2, 13);
+    if (xPanel.classList.contains('open')) add(xPanel, 2, 13);
     if (toast.classList.contains('show')) add(toast, 2, 8);
     return out;
   }
@@ -286,6 +295,28 @@
     }, 2600);
   }
 
+  bReact.addEventListener('click', () => {
+    reactOpen = !reactOpen;
+    pauseOpen = false;
+    rateOpen = false;
+    pPanel.classList.remove('open');
+    rPanel.classList.remove('open');
+    xPanel.classList.toggle('open', reactOpen);
+    syncRegion();
+  });
+
+  document.querySelectorAll('.react-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const reaction = btn.dataset.reaction || '';
+      if (!reaction) return;
+      reactOpen = false;
+      xPanel.classList.remove('open');
+      syncRegion();
+      if (sendToHost({ type: 'reaction', reaction })) showToast('📢 Reação enviada!');
+      else showToast('Sem conexão com o host.');
+    });
+  });
+
   bSkip.addEventListener('click', () => {
     if (!sendToHost({ type: 'skip_vote' })) showToast('Sem conexão com o host.');
   });
@@ -298,7 +329,9 @@
   bPause.addEventListener('click', () => {
     pauseOpen = !pauseOpen;
     rateOpen = false;
+    reactOpen = false;
     rPanel.classList.remove('open');
+    xPanel.classList.remove('open');
     pPanel.classList.toggle('open', pauseOpen);
     syncRegion();
     if (pauseOpen) {
@@ -309,7 +342,9 @@
   bRate.addEventListener('click', () => {
     rateOpen = !rateOpen;
     pauseOpen = false;
+    reactOpen = false;
     pPanel.classList.remove('open');
+    xPanel.classList.remove('open');
     rPanel.classList.toggle('open', rateOpen);
     syncRegion();
   });
@@ -368,11 +403,13 @@
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (pauseOpen || rateOpen)) {
+    if (e.key === 'Escape' && (pauseOpen || rateOpen || reactOpen)) {
       pauseOpen = false;
       rateOpen = false;
+      reactOpen = false;
       pPanel.classList.remove('open');
       rPanel.classList.remove('open');
+      xPanel.classList.remove('open');
       syncRegion();
     }
   });

@@ -403,7 +403,7 @@
         const seq = msg.seq;
         window.ReelsAudio?.playReactionAudio(url, () => {
           chrome.runtime.sendMessage({ type: 'REACTION_AUDIO_ENDED', reaction, seq }).catch(() => {});
-        });
+        }, Number(msg.maxMs) || 0);
       }
       sendResponse({ ok: true });
       return true;

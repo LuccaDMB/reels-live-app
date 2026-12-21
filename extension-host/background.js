@@ -9,11 +9,13 @@ const GIF_ASSETS = {
 // screen (the host extension overlay). The mp3 always plays through the offscreen
 // audio engine so the page can never block the sound.
 // `imageFadeMs` fades only the image early while the audio keeps playing to the end.
+// `maxMs` cuts the audio short (reaction 1: 5s).
 const REACTION_ASSETS = {
   arthur: {
     label: '1 - arthur esvael',
     image: { path: 'assets/reactions/arthur-esvael.jpg', mime: 'image/jpeg' },
-    audio: 'assets/reactions/arthur-esvael.mp3'
+    audio: 'assets/reactions/arthur-esvael.mp3',
+    maxMs: 5000
   },
   showdebola: {
     label: '2 - show de bola',
@@ -609,7 +611,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     broadcastToOverlayTabs({ type: 'SHOW_REACTION', reaction, seq });
     ensureOffscreen().then(() => {
       if (entry.audio) {
-        chrome.runtime.sendMessage({ target: 'host-offscreen', type: 'PLAY_REACTION_AUDIO', reaction, seq }).catch(() => {});
+        chrome.runtime.sendMessage({ target: 'host-offscreen', type: 'PLAY_REACTION_AUDIO', reaction, seq, maxMs: entry.maxMs || 0 }).catch(() => {});
       } else {
         chrome.runtime.sendMessage({ target: 'host-offscreen', type: 'STOP_REACTION_AUDIO' }).catch(() => {});
       }

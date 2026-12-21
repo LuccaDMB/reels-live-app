@@ -23,9 +23,10 @@
   let reelCopyNotice = '';
 
   // Reactions state (host screen only).
-  // imageFadeMs (reaction 4): fades ONLY the image early; the audio keeps playing.
+  // imageFadeMs: fades only the image early while the audio keeps playing
+  // (reaction 4: gif fades at 4s; reaction 1: audio itself is capped at 5s too).
   const REACTION_MEDIA = {
-    arthur: { kind: 'image' },
+    arthur: { kind: 'image', imageFadeMs: 5000 },
     showdebola: { kind: 'video', videoPath: 'assets/reactions/show-de-bola.mp4' },
     ficacaladinha: { kind: 'image' },
     jadealert: { kind: 'image', imageFadeMs: 4000 },
@@ -695,7 +696,7 @@
       img.style.display = 'block';
       layer.classList.add('on');
       if (spec.imageFadeMs) {
-        // Reaction 4: the image fades at 4s while the music plays to the end.
+        // Reaction 4 fades the gif at 4s (music plays to the end); reaction 1 ends at 5s.
         reactHideTimer = setTimeout(() => {
           if (reactSeq === seq) hideReaction();
         }, spec.imageFadeMs);

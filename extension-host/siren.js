@@ -203,9 +203,12 @@
 
   // Reaction sound (e.g. arthur esvael.mp3): plays inside the offscreen document so
   // the host page's security policy / autoplay rules can never block the audio.
+  // Optional maxMs cuts the sound short (reaction 1 lasts only 5s).
   let reactionEl = null;
+  let reactionStopTimer = null;
 
   function stopReactionAudio() {
+    if (reactionStopTimer) { clearTimeout(reactionStopTimer); reactionStopTimer = null; }
     if (!reactionEl) return;
     try {
       reactionEl.onended = null;
@@ -216,12 +219,13 @@
     reactionEl = null;
   }
 
-  function playReactionAudio(src, onEnded) {
+  function playReactionAudio(src, onEnded, maxMs) {
     stopReactionAudio();
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
+      if (reactionStopTimer) { clearTimeout(reactionStopTimer); reactionStopTimer = null; }
       const el = reactionEl;
       reactionEl = null;
       if (el) {
@@ -240,6 +244,7 @@
       el.volume = 1;
       el.onended = finish;
       el.onerror = finish;
+      if (maxMs > 0) reactionStopTimer = setTimeout(finish, maxMs);
       const p = el.play();
       if (p && typeof p.catch === 'function') p.catch(finish);
     } catch {

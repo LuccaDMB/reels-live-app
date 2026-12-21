@@ -203,7 +203,8 @@
 
   // REELS DO GUSTAVO sound: dedicated channel, independent from the PRO MAX
   // alarm and from the reaction audios, playing the bundled audio from the
-  // YouTube Short MBomkzK4amI once until it naturally ends.
+  // YouTube Short MBomkzK4amI on loop while the layer is active (the offscreen
+  // expiry / close stops it at 10s).
   let gustavoEl = null;
 
   function stopGustavoSound() {
@@ -226,6 +227,7 @@
       const el = new Audio(src);
       gustavoEl = el;
       el.preload = 'auto';
+      el.loop = true;
       el.volume = 1;
       const clear = () => {
         if (gustavoEl === el) {

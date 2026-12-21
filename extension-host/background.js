@@ -5,6 +5,14 @@ const GIF_ASSETS = {
   art: 'assets/gem-fanart.gif'
 };
 
+// REELS DO GUSTAVO: same fullscreen show/siren as PRO MAX, but with two muted
+// videos + the Tenor dog gif as the flip art, and it never grants a vote.
+const GUSTAVO_ASSETS = {
+  vid1: { path: 'assets/gustavo/1.mp4', mime: 'video/mp4' },
+  vid2: { path: 'assets/gustavo/2.mp4', mime: 'video/mp4' },
+  art: { path: 'assets/gustavo/dog.gif', mime: 'image/gif' }
+};
+
 // Reactions: triggered by the host or any spectator, displayed ONLY on the host
 // screen (the host extension overlay). The mp3 always plays through the offscreen
 // audio engine so the page can never block the sound.
@@ -84,6 +92,24 @@ function getProMaxGifDataUrls() {
     })).catch(() => ({ alarm: '', alert: '', art: '' }));
   }
   return gifDataUrlsPromise;
+}
+
+// GUSTAVO media handed to the content script as data: URLs only if it cannot
+// build blob: URLs itself (Instagram's CSP); cached per asset.
+const gustavoMediaPromises = {};
+function getGustavoMediaDataUrl(key) {
+  const spec = GUSTAVO_ASSETS[key];
+  if (!spec) return Promise.resolve('');
+  if (!gustavoMediaPromises[key]) {
+    gustavoMediaPromises[key] = fetch(chrome.runtime.getURL(spec.path))
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      })
+      .then((buf) => `data:${spec.mime};base64,${arrayBufferToBase64(buf)}`)
+      .catch(() => '');
+  }
+  return gustavoMediaPromises[key];
 }
 
 // Reaction media handed to the content script as data: URLs (Instagram's CSP
@@ -368,6 +394,8 @@ let latestState = {
   skipThreshold: 1,
   proMaxActive: false,
   proMaxSeq: 0,
+  gustavoActive: false,
+  gustavoSeq: 0,
   pauseActive: false,
   pauseEndsAt: 0,
   pauseRequests: []
@@ -586,6 +614,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg?.type === 'GET_PROMAX_GIFS') {
     getProMaxGifDataUrls().then((urls) => sendResponse(urls)).catch(() => sendResponse({ alarm: '', alert: '', art: '' }));
+    return true;
+  }
+
+  if (msg?.type === 'GET_GUSTAVO_MEDIA') {
+    getGustavoMediaDataUrl(String(msg.key || '')).then((src) => sendResponse({ src })).catch(() => sendResponse({ src: '' }));
     return true;
   }
 

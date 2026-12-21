@@ -29,6 +29,13 @@
   let proMaxSeq = 0;
   let lastProMaxAt = 0;
 
+  // REELS DO GUSTAVO: mirrors PRO MAX (same duration/cooldown/siren) but never
+  // writes to liveProMax/liveRatings, so it grants no vote and enters no archive.
+  let gustavoActive = false;
+  let gustavoEndsAt = 0;
+  let gustavoSeq = 0;
+  let lastGustavoAt = 0;
+
   let pauseActive = false;
   let pauseEndsAt = 0;
 
@@ -159,6 +166,7 @@
     const viewers = getActiveViewerIds();
     const totalCount = getTotalParticipantCount(viewers);
     const cdRemaining = Math.max(0, Math.ceil((lastProMaxAt + PRO_MAX_COOLDOWN_MS - Date.now()) / 1000));
+    const gustavoCdRemaining = Math.max(0, Math.ceil((lastGustavoAt + PRO_MAX_COOLDOWN_MS - Date.now()) / 1000));
     return {
       peerOnline,
       isStreaming,
@@ -175,6 +183,10 @@
       proMaxCooldownRemaining: cdRemaining,
       proMaxEndsAt,
       proMaxSeq,
+      gustavoActive,
+      gustavoCooldownRemaining: gustavoCdRemaining,
+      gustavoEndsAt,
+      gustavoSeq,
       pauseActive,
       pauseEndsAt,
       pauseRequests: pauseRequests.filter((r) => r.status === 'pending'),
@@ -240,6 +252,7 @@
     proMaxSeq++;
     proMaxActive = true;
     proMaxEndsAt = now + PRO_MAX_DURATION_MS;
+    if (gustavoActive) { gustavoActive = false; gustavoEndsAt = 0; }
     if (isStreaming && currentReel) {
       const key = reelKey(currentReel);
       const prev = liveProMax.get(key);
@@ -253,6 +266,32 @@
   function stopProMax() {
     proMaxActive = false;
     proMaxEndsAt = 0;
+    gustavoActive = false;
+    gustavoEndsAt = 0;
+    try { window.ReelsAudio?.stopSiren(); } catch {}
+    syncAll();
+  }
+
+  // Exactly like PRO MAX (10s, same siren, same cooldown) but WITHOUT the
+  // liveProMax entry, so no vote is granted and nothing extra enters Melhores.
+  function triggerGustavo(bypassCooldown = false) {
+    const now = Date.now();
+    if (!bypassCooldown && lastGustavoAt && now < lastGustavoAt + PRO_MAX_COOLDOWN_MS) {
+      return false;
+    }
+    lastGustavoAt = now;
+    gustavoSeq++;
+    gustavoActive = true;
+    gustavoEndsAt = now + PRO_MAX_DURATION_MS;
+    if (proMaxActive) { proMaxActive = false; proMaxEndsAt = 0; }
+    syncAll();
+    try { window.ReelsAudio?.playAtomicSiren(10); } catch {}
+    return true;
+  }
+
+  function stopGustavo() {
+    gustavoActive = false;
+    gustavoEndsAt = 0;
     try { window.ReelsAudio?.stopSiren(); } catch {}
     syncAll();
   }
@@ -422,6 +461,7 @@
         const topReels = getLiveArchiveItems(5);
         skipVotes.clear();
         stopProMax();
+        stopGustavo();
         stopPause();
         liveRatings.clear();
         liveProMax.clear();
@@ -481,6 +521,18 @@
       return true;
     }
 
+    if (msg.type === 'TRIGGER_GUSTAVO') {
+      triggerGustavo(true);
+      sendResponse({ ok: true });
+      return true;
+    }
+
+    if (msg.type === 'STOP_GUSTAVO') {
+      stopGustavo();
+      sendResponse({ ok: true });
+      return true;
+    }
+
     if (msg.type === 'START_PAUSE') {
       startPause(msg.durationSeconds || 90);
       sendResponse({ ok: true });
@@ -527,6 +579,12 @@
       proMaxActive = false;
       proMaxEndsAt = 0;
       try { window.ReelsAudio?.stopSiren(); } catch {}
+      changed = true;
+    }
+    if (gustavoActive && now >= gustavoEndsAt) {
+      gustavoActive = false;
+      gustavoEndsAt = 0;
+      if (!proMaxActive) { try { window.ReelsAudio?.stopSiren(); } catch {} }
       changed = true;
     }
     if (pauseActive && now >= pauseEndsAt) {

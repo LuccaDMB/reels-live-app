@@ -197,9 +197,8 @@
         .d-btn:active { transform: scale(0.95); }
         .d-btn.skip.voted { background: rgba(16, 185, 129, 0.7); border-color: rgba(110,231,183,0.65); opacity: 0.96; }
         .d-btn.pmbtn:hover { background: rgba(220, 38, 38, 0.86); }
-        .d-btn.gustavobtn { width: auto; min-width: 44px; padding: 0 10px; }
         .d-btn.gustavobtn:hover { background: rgba(220, 38, 38, 0.86); }
-        .gustavo-label { font-size: 10px; font-weight: 900; letter-spacing: .04em; white-space: nowrap; }
+        .gustavo-label { font-size: 8px; font-weight: 900; letter-spacing: 0; margin-top: 1px; }
         .d-btn.pause:hover { background: rgba(234, 179, 8, 0.86); color: #111; }
         .d-btn.reel.copied { background: rgba(16, 185, 129, 0.78); border-color: rgba(110,231,183,0.7); opacity: 0.97; }
         .d-sub { font-size: 9px; font-weight: 800; margin-top: 2px; opacity: 0.92; }
@@ -376,7 +375,7 @@
       <!-- Host floating translucent dock (right side) -->
       <div class="dock" id="dock">
         <button class="d-btn gustavobtn" id="hGustavo" title="REELS DO GUSTAVO">
-          <span class="gustavo-label">GUSTAVO</span>
+          <span>⚠</span><span class="d-sub gustavo-label">GUSTAVO</span>
         </button>
         <button class="d-btn react" id="hReact" title="Reações">
           <span>📢</span><span class="d-sub">REAÇÃO</span>

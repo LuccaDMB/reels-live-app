@@ -160,6 +160,10 @@
           <div class="p-title">Reações</div>
           <button type="button" class="react-item" data-reaction="arthur">1 - arthur esvael</button>
           <button type="button" class="react-item" data-reaction="showdebola">2 - show de bola</button>
+          <button type="button" class="react-item" data-reaction="ficacaladinha">3 - fica caladinha</button>
+          <button type="button" class="react-item" data-reaction="jadealert">4 - jade alert</button>
+          <button type="button" class="react-item" data-reaction="anoes">5 - os anões estão com alzheimer</button>
+          <button type="button" class="react-item" data-reaction="tuesarna">6 - tu é sarna</button>
         </div>
         <div class="toast" id="toast"></div>
       </div>

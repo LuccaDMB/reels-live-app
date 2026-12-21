@@ -8,15 +8,35 @@ const GIF_ASSETS = {
 // Reactions: triggered by the host or any spectator, displayed ONLY on the host
 // screen (the host extension overlay). The mp3 always plays through the offscreen
 // audio engine so the page can never block the sound.
+// `imageFadeMs` fades only the image early while the audio keeps playing to the end.
 const REACTION_ASSETS = {
   arthur: {
     label: '1 - arthur esvael',
-    image: 'assets/reactions/arthur-esvael.jpg',
+    image: { path: 'assets/reactions/arthur-esvael.jpg', mime: 'image/jpeg' },
     audio: 'assets/reactions/arthur-esvael.mp3'
   },
   showdebola: {
     label: '2 - show de bola',
-    video: 'assets/reactions/show-de-bola.mp4'
+    video: { path: 'assets/reactions/show-de-bola.mp4', mime: 'video/mp4' }
+  },
+  ficacaladinha: {
+    label: '3 - fica caladinha',
+    image: { path: 'assets/reactions/fica-caladinha.jpg', mime: 'image/jpeg' },
+    audio: 'assets/reactions/fica-caladinha.mp3'
+  },
+  jadealert: {
+    label: '4 - jade alert',
+    image: { path: 'assets/reactions/jade-alert.gif', mime: 'image/gif', fadeMs: 4000 },
+    audio: 'assets/reactions/jade-alert.mp3'
+  },
+  anoes: {
+    label: '5 - os anões estão com alzheimer',
+    video: { path: 'assets/reactions/os-anoes-estao-com-alzheimer.mp4', mime: 'video/mp4' }
+  },
+  tuesarna: {
+    label: '6 - tu é sarna',
+    image: { path: 'assets/reactions/tu-e-sarna.jpg', mime: 'image/jpeg' },
+    audio: 'assets/reactions/tu-e-sarna.mp3'
   }
 };
 let reactionSeq = 0;
@@ -65,34 +85,38 @@ function getProMaxGifDataUrls() {
 }
 
 // Reaction media handed to the content script as data: URLs (Instagram's CSP
-// allows them), same trick as the PRO MAX GIFs.
-let reactionImagePromise = null;
-function getReactionImageDataUrl() {
-  if (!reactionImagePromise) {
-    reactionImagePromise = fetch(chrome.runtime.getURL(REACTION_ASSETS.arthur.image))
+// allows them), same trick as the PRO MAX GIFs. Cached per reaction.
+const reactionImagePromises = {};
+function getReactionImageDataUrl(reaction) {
+  const spec = REACTION_ASSETS[reaction];
+  if (!spec || !spec.image) return Promise.resolve('');
+  if (!reactionImagePromises[reaction]) {
+    reactionImagePromises[reaction] = fetch(chrome.runtime.getURL(spec.image.path))
       .then((r) => {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.arrayBuffer();
       })
-      .then((buf) => `data:image/jpeg;base64,${arrayBufferToBase64(buf)}`)
+      .then((buf) => `data:${spec.image.mime};base64,${arrayBufferToBase64(buf)}`)
       .catch(() => '');
   }
-  return reactionImagePromise;
+  return reactionImagePromises[reaction];
 }
 
 // Only used as a fallback if the content script cannot build a blob: URL itself.
-let reactionVideoPromise = null;
-function getReactionVideoDataUrl() {
-  if (!reactionVideoPromise) {
-    reactionVideoPromise = fetch(chrome.runtime.getURL(REACTION_ASSETS.showdebola.video))
+const reactionVideoPromises = {};
+function getReactionVideoDataUrl(reaction) {
+  const spec = REACTION_ASSETS[reaction];
+  if (!spec || !spec.video) return Promise.resolve('');
+  if (!reactionVideoPromises[reaction]) {
+    reactionVideoPromises[reaction] = fetch(chrome.runtime.getURL(spec.video.path))
       .then((r) => {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.arrayBuffer();
       })
-      .then((buf) => `data:video/mp4;base64,${arrayBufferToBase64(buf)}`)
+      .then((buf) => `data:${spec.video.mime};base64,${arrayBufferToBase64(buf)}`)
       .catch(() => '');
   }
-  return reactionVideoPromise;
+  return reactionVideoPromises[reaction];
 }
 
 function utf8ToBase64(str) {
@@ -564,12 +588,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg?.type === 'GET_REACTION_MEDIA') {
-    getReactionImageDataUrl().then((image) => sendResponse({ image })).catch(() => sendResponse({ image: '' }));
+    getReactionImageDataUrl(String(msg.reaction || '')).then((image) => sendResponse({ image })).catch(() => sendResponse({ image: '' }));
     return true;
   }
 
   if (msg?.type === 'GET_REACTION_VIDEO') {
-    getReactionVideoDataUrl().then((video) => sendResponse({ video })).catch(() => sendResponse({ video: '' }));
+    getReactionVideoDataUrl(String(msg.reaction || '')).then((video) => sendResponse({ video })).catch(() => sendResponse({ video: '' }));
     return true;
   }
 

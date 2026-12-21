@@ -3,8 +3,13 @@
   const HOST_PEER_ID = 'reelslive-luccadmb-main';
   const PRO_MAX_DURATION_MS = 10000;
   const PRO_MAX_COOLDOWN_MS = 8000;
-  const REACTION_IDS = new Set(['arthur', 'showdebola']);
-  const REACTION_AUDIO_FILES = { arthur: 'assets/reactions/arthur-esvael.mp3' };
+  const REACTION_IDS = new Set(['arthur', 'showdebola', 'ficacaladinha', 'jadealert', 'anoes', 'tuesarna']);
+  const REACTION_AUDIO_FILES = {
+    arthur: 'assets/reactions/arthur-esvael.mp3',
+    ficacaladinha: 'assets/reactions/fica-caladinha.mp3',
+    jadealert: 'assets/reactions/jade-alert.mp3',
+    tuesarna: 'assets/reactions/tu-e-sarna.mp3'
+  };
 
   const VIEWER_STALE_MS = 15000; // drop viewers that stop pinging (closed tab / lost network)
 

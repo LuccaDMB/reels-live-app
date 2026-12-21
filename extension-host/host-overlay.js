@@ -23,18 +23,27 @@
   let reelCopyNotice = '';
 
   // Reactions state (host screen only).
+  // imageFadeMs (reaction 4): fades ONLY the image early; the audio keeps playing.
+  const REACTION_MEDIA = {
+    arthur: { kind: 'image' },
+    showdebola: { kind: 'video', videoPath: 'assets/reactions/show-de-bola.mp4' },
+    ficacaladinha: { kind: 'image' },
+    jadealert: { kind: 'image', imageFadeMs: 4000 },
+    anoes: { kind: 'video', videoPath: 'assets/reactions/os-anoes-estao-com-alzheimer.mp4' },
+    tuesarna: { kind: 'image' }
+  };
   let reactOpen = false;
   let reactSeq = 0;
   let reactActive = false;
   let reactHiding = false;
   let reactHideTimer = null;
   let currentReaction = '';
-  let reactionImage = '';
-  let reactionImageRequested = false;
-  let reactionVideoUrl = '';
-  let reactionVideoRequested = false;
-  let reactionVideoDataUrl = '';
-  let reactionVideoDataRequested = false;
+  const reactionImages = {};
+  const reactionImagesRequested = new Set();
+  const reactionVideoUrls = {};
+  const reactionVideosRequested = new Set();
+  const reactionVideoDataUrls = {};
+  const reactionVideosDataRequested = new Set();
 
   // Pause any reel playing in Instagram tabs when the host/pause is active.
   // After the pause ends the video stays paused; we only stop enforcing it.
@@ -380,6 +389,10 @@
           <div class="p-head">Reações</div>
           <button type="button" class="react-item" data-reaction="arthur">1 - arthur esvael</button>
           <button type="button" class="react-item" data-reaction="showdebola">2 - show de bola</button>
+          <button type="button" class="react-item" data-reaction="ficacaladinha">3 - fica caladinha</button>
+          <button type="button" class="react-item" data-reaction="jadealert">4 - jade alert</button>
+          <button type="button" class="react-item" data-reaction="anoes">5 - os anões estão com alzheimer</button>
+          <button type="button" class="react-item" data-reaction="tuesarna">6 - tu é sarna</button>
         </div>
       </div>
 
@@ -528,57 +541,57 @@
     } catch {}
   }
 
-  function loadReactionImage() {
-    if (reactionImage || reactionImageRequested) return;
-    reactionImageRequested = true;
+  function loadReactionImage(reaction) {
+    if (reactionImages[reaction] || reactionImagesRequested.has(reaction)) return;
+    reactionImagesRequested.add(reaction);
     try {
-      chrome.runtime.sendMessage({ type: 'GET_REACTION_MEDIA' }, (res) => {
+      chrome.runtime.sendMessage({ type: 'GET_REACTION_MEDIA', reaction }, (res) => {
         if (chrome.runtime.lastError || !res?.image) {
-          reactionImageRequested = false;
+          reactionImagesRequested.delete(reaction);
           return;
         }
-        reactionImage = res.image;
+        reactionImages[reaction] = res.image;
         const { img } = getReactEls();
-        if (img && currentReaction === 'arthur' && reactActive && !reactHiding) {
-          img.src = reactionImage;
+        if (img && currentReaction === reaction && reactActive && !reactHiding) {
+          img.src = res.image;
         }
       });
     } catch {
-      reactionImageRequested = false;
+      reactionImagesRequested.delete(reaction);
     }
   }
 
-  function requestReactionVideoDataUrl(applyIfStillWanted) {
-    if (reactionVideoDataUrl) {
-      applyIfStillWanted(reactionVideoDataUrl);
+  function requestReactionVideoDataUrl(reaction, applyIfStillWanted) {
+    if (reactionVideoDataUrls[reaction]) {
+      applyIfStillWanted(reactionVideoDataUrls[reaction]);
       return;
     }
-    if (reactionVideoDataRequested) return;
-    reactionVideoDataRequested = true;
+    if (reactionVideosDataRequested.has(reaction)) return;
+    reactionVideosDataRequested.add(reaction);
     try {
-      chrome.runtime.sendMessage({ type: 'GET_REACTION_VIDEO' }, (res) => {
+      chrome.runtime.sendMessage({ type: 'GET_REACTION_VIDEO', reaction }, (res) => {
         if (chrome.runtime.lastError || !res?.video) {
-          reactionVideoDataRequested = false;
-          if (currentReaction === 'showdebola' && reactActive) hideReaction();
+          reactionVideosDataRequested.delete(reaction);
+          if (currentReaction === reaction && reactActive) hideReaction();
           return;
         }
-        reactionVideoDataUrl = res.video;
-        applyIfStillWanted(reactionVideoDataUrl);
+        reactionVideoDataUrls[reaction] = res.video;
+        applyIfStillWanted(res.video);
       });
     } catch {
-      reactionVideoDataRequested = false;
+      reactionVideosDataRequested.delete(reaction);
     }
   }
 
-  function applyReactionVideoSrc(src, kind) {
+  function applyReactionVideoSrc(src, kind, reaction) {
     const { video } = getReactEls();
     if (!video) return;
     video.onended = () => hideReaction();
     video.onerror = () => {
-      if (kind === 'blob' && !reactionVideoDataRequested) {
-        requestReactionVideoDataUrl((dataUrl) => {
-          if (currentReaction === 'showdebola' && reactActive && !reactHiding) {
-            applyReactionVideoSrc(dataUrl, 'data');
+      if (kind === 'blob' && !reactionVideosDataRequested.has(reaction)) {
+        requestReactionVideoDataUrl(reaction, (dataUrl) => {
+          if (currentReaction === reaction && reactActive && !reactHiding) {
+            applyReactionVideoSrc(dataUrl, 'data', reaction);
           }
         });
         return;
@@ -592,7 +605,7 @@
       const p = video.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {
-          if (currentReaction !== 'showdebola' || !reactActive) return;
+          if (currentReaction !== reaction || !reactActive) return;
           // Viewers can trigger while the host is idle; if autoplay with sound is
           // blocked, fall back to muted so the video still appears.
           try {
@@ -608,56 +621,50 @@
     }
   }
 
-  function playReactionVideo() {
+  function playReactionVideo(reaction) {
+    const spec = REACTION_MEDIA[reaction];
     const { video } = getReactEls();
-    if (!video) return;
-    if (reactionVideoUrl) {
-      applyReactionVideoSrc(reactionVideoUrl, 'blob');
+    if (!video || !spec?.videoPath) return;
+    const readyCheck = () => currentReaction === reaction && reactActive && !reactHiding;
+    if (reactionVideoUrls[reaction]) {
+      applyReactionVideoSrc(reactionVideoUrls[reaction], 'blob', reaction);
       return;
     }
-    if (reactionVideoDataUrl) {
-      applyReactionVideoSrc(reactionVideoDataUrl, 'data');
+    if (reactionVideoDataUrls[reaction]) {
+      applyReactionVideoSrc(reactionVideoDataUrls[reaction], 'data', reaction);
       return;
     }
-    if (reactionVideoRequested) return;
-    reactionVideoRequested = true;
-    const applyIfStillWanted = (src) => {
-      if (currentReaction === 'showdebola' && reactActive && !reactHiding) {
-        applyReactionVideoSrc(src, 'blob');
-      }
-    };
+    if (reactionVideosRequested.has(reaction)) return;
+    reactionVideosRequested.add(reaction);
     try {
-      fetch(chrome.runtime.getURL('assets/reactions/show-de-bola.mp4'))
+      fetch(chrome.runtime.getURL(spec.videoPath))
         .then((r) => {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.blob();
         })
         .then((blob) => {
-          reactionVideoUrl = URL.createObjectURL(blob);
-          applyIfStillWanted(reactionVideoUrl);
+          reactionVideoUrls[reaction] = URL.createObjectURL(blob);
+          if (readyCheck()) applyReactionVideoSrc(reactionVideoUrls[reaction], 'blob', reaction);
         })
         .catch(() => {
-          reactionVideoRequested = false;
-          if (currentReaction === 'showdebola' && reactActive && !reactHiding) {
-            requestReactionVideoDataUrl((dataUrl) => {
-              if (currentReaction === 'showdebola' && reactActive && !reactHiding) {
-                applyReactionVideoSrc(dataUrl, 'data');
-              }
+          reactionVideosRequested.delete(reaction);
+          if (readyCheck()) {
+            requestReactionVideoDataUrl(reaction, (dataUrl) => {
+              if (readyCheck()) applyReactionVideoSrc(dataUrl, 'data', reaction);
             });
           }
         });
     } catch {
-      reactionVideoRequested = false;
-      requestReactionVideoDataUrl((dataUrl) => {
-        if (currentReaction === 'showdebola' && reactActive && !reactHiding) {
-          applyReactionVideoSrc(dataUrl, 'data');
-        }
+      reactionVideosRequested.delete(reaction);
+      requestReactionVideoDataUrl(reaction, (dataUrl) => {
+        if (readyCheck()) applyReactionVideoSrc(dataUrl, 'data', reaction);
       });
     }
   }
 
   function showReaction(reaction, seq) {
-    if (reaction !== 'arthur' && reaction !== 'showdebola') return;
+    const spec = REACTION_MEDIA[reaction];
+    if (!spec) return;
     if (document.visibilityState !== 'visible') return;
     ensureShadow();
     if (!shadow) return;
@@ -681,16 +688,22 @@
     img.style.display = 'none';
     video.style.display = 'none';
 
-    if (reaction === 'arthur') {
-      loadReactionImage();
+    if (spec.kind === 'image') {
+      loadReactionImage(reaction);
       img.onerror = () => { if (reactSeq === seq) hideReaction(); };
-      if (reactionImage) img.src = reactionImage;
+      if (reactionImages[reaction]) img.src = reactionImages[reaction];
       img.style.display = 'block';
       layer.classList.add('on');
+      if (spec.imageFadeMs) {
+        // Reaction 4: the image fades at 4s while the music plays to the end.
+        reactHideTimer = setTimeout(() => {
+          if (reactSeq === seq) hideReaction();
+        }, spec.imageFadeMs);
+      }
     } else {
       video.style.display = 'block';
       layer.classList.add('on');
-      playReactionVideo();
+      playReactionVideo(reaction);
     }
   }
 

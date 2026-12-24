@@ -38,22 +38,46 @@
   let reelCopyTimer = null;
   let reelCopyNotice = '';
 
-  // Reactions state (host screen only).
-  // imageFadeMs: fades only the image early while the audio keeps playing
-  // (reaction 4: gif fades at 4s; reaction 1: audio itself is capped at 5s too).
-  const REACTION_MEDIA = {
-    arthur: { kind: 'image', imageFadeMs: 5000 },
-    showdebola: { kind: 'video', videoPath: 'assets/reactions/show-de-bola.mp4' },
-    ficacaladinha: { kind: 'image' },
-    jadealert: { kind: 'image', imageFadeMs: 4000 },
-    anoes: { kind: 'video', videoPath: 'assets/reactions/os-anoes-estao-com-alzheimer.mp4' },
-    tuesarna: { kind: 'image' }
-  };
+  // Reactions state (host screen only): derived from reactions-data.js, which
+  // reaction-manager generates from reactions.json.
+  // `durationMs` = max runtime (audio mp3 capped there too in the offscreen engine).
+  // `imageFadeMs` fades ONLY the image early while the audio keeps playing.
+  // `sizePct` = media box size (100 = exactly the old full-screen look).
+  const REACTION_CONFIG = globalThis.REELS_REACTIONS_CONFIG || { version: 1, overlay: null, reactions: [] };
+  const REACTION_LIST = Array.isArray(REACTION_CONFIG.reactions) ? REACTION_CONFIG.reactions : [];
+  const DEFAULT_REACTION_MS = 3000;
+  const REACTION_MEDIA = {};
+  for (const entry of REACTION_LIST) {
+    if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
+    const hasVideo = !!entry.video?.path;
+    const hasAudio = !!entry.audio?.path;
+    REACTION_MEDIA[entry.id] = {
+      kind: hasVideo ? 'video' : 'image',
+      type: String(entry.type || (hasVideo ? 'video' : 'image')),
+      videoPath: hasVideo ? entry.video.path : '',
+      hasAudio,
+      mutedVideo: hasVideo && hasAudio,
+      sizePct: Math.min(100, Math.max(5, Number(entry.sizePct) || 100)),
+      durationMs: Math.max(0, Number(entry.durationMs) || 0),
+      imageFadeMs: Math.max(0, Number(entry.imageFadeMs) || 0)
+    };
+  }
+  // GLOBAL OVERLAY: image shown over any reaction, PRO MAX and GUSTAVO (null = off).
+  const OVERLAY_CFG = REACTION_CONFIG.overlay?.image?.path ? {
+    sizePct: Math.min(100, Math.max(5, Number(REACTION_CONFIG.overlay.sizePct) || 100)),
+    opacityPct: Math.min(100, Math.max(1, Number(REACTION_CONFIG.overlay.opacityPct) || 100))
+  } : null;
+  let globalOverlayDataUrl = '';
+  let globalOverlayRequested = false;
+  let globalOverlayFailed = false;
+
   let reactOpen = false;
   let reactSeq = 0;
   let reactActive = false;
   let reactHiding = false;
   let reactHideTimer = null;
+  let reactImageFadeTimer = null;
+  let reactCleanupTimer = null;
   let currentReaction = '';
   const reactionImages = {};
   const reactionImagesRequested = new Set();
@@ -150,7 +174,12 @@
   }
 
   function esc(s) {
-    return String(s || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    return String(s || '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
   }
 
   function fmtDur(sec) {
@@ -171,6 +200,11 @@
     rootHost.id = 'reels-live-host-overlay';
     rootHost.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;display:none;';
     shadow = rootHost.attachShadow({ mode: 'open' });
+    // Reaction menu generated from reactions-data.js (index prefix is display-only).
+    const reactMenuHtml = REACTION_LIST
+      .filter((r) => r && typeof r.id === 'string' && r.id)
+      .map((r, i) => `<button type="button" class="react-item" data-reaction="${esc(r.id)}">${i + 1} - ${esc(r.label || r.id)}</button>`)
+      .join('\n          ');
     shadow.innerHTML = `
       <style>
         * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
@@ -370,6 +404,24 @@
           width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;
           object-fit: contain; display: none; opacity: 0.4;
           background: transparent; border: 0; outline: none;
+          transition: opacity .45s ease;
+        }
+        /* GLOBAL OVERLAY: artwork above reactions (60), PRO MAX / GUSTAVO (40) and dock (20) */
+        .global-overlay {
+          position: fixed; inset: 0; z-index: 70;
+          display: flex; align-items: center; justify-content: center;
+          pointer-events: none; background: transparent;
+          opacity: 0; visibility: hidden;
+          transition: opacity .45s ease, visibility 0s linear .45s;
+        }
+        .global-overlay.on {
+          opacity: 1; visibility: visible;
+          transition: opacity .45s ease, visibility 0s linear 0s;
+        }
+        .global-overlay-img {
+          width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;
+          object-fit: contain; display: block; background: transparent; border: 0; outline: none;
+          opacity: 1; pointer-events: none;
         }
       </style>
 
@@ -409,12 +461,7 @@
         </div>
         <div class="panel react-panel" id="hReactPanel">
           <div class="p-head">Reações</div>
-          <button type="button" class="react-item" data-reaction="arthur">1 - arthur esvael</button>
-          <button type="button" class="react-item" data-reaction="showdebola">2 - show de bola</button>
-          <button type="button" class="react-item" data-reaction="ficacaladinha">3 - fica caladinha</button>
-          <button type="button" class="react-item" data-reaction="jadealert">4 - jade alert</button>
-          <button type="button" class="react-item" data-reaction="anoes">5 - os anões estão com alzheimer</button>
-          <button type="button" class="react-item" data-reaction="tuesarna">6 - tu é sarna</button>
+          ${reactMenuHtml}
         </div>
       </div>
 
@@ -451,6 +498,11 @@
       <div class="react-layer" id="reactLayer">
         <img class="react-media" id="reactImg" alt="">
         <video class="react-media" id="reactVideo" playsinline></video>
+      </div>
+
+      <!-- GLOBAL OVERLAY: appears whenever a reaction, PRO MAX or GUSTAVO is showing -->
+      <div class="global-overlay" id="globalOverlay">
+        <img class="global-overlay-img" id="globalOverlayImg" alt="">
       </div>
     `;
 
@@ -525,7 +577,10 @@
 
     lastReqKey = '';
     applyGifSources();
+    applyGlobalOverlayStyles();
     document.documentElement.appendChild(rootHost);
+    loadGlobalOverlayMedia();
+    syncGlobalOverlay();
   }
 
   function applyGifSources() {
@@ -651,9 +706,79 @@
   }
 
   // ---------------------------------------------------------------------------
-  // REAÇÕES: full-screen centered media at 40% opacity. Image reaction plays its
-  // mp3 through the offscreen audio engine and fades when the audio ends; the
-  // video reaction fades when the video itself ends. Always auto-fade, no close.
+  // GLOBAL OVERLAY: one artwork shown ABOVE everything whenever a reaction,
+  // PRO MAX or GUSTAVO is on screen; fades in/out with them. `sizePct` scales
+  // the image box and `opacityPct` its opacity. Loaded via background as a
+  // data: URL (Instagram CSP blocks chrome-extension://).
+  // ---------------------------------------------------------------------------
+  function loadGlobalOverlayMedia() {
+    if (!OVERLAY_CFG || globalOverlayDataUrl || globalOverlayRequested || globalOverlayFailed) return;
+    globalOverlayRequested = true;
+    try {
+      chrome.runtime.sendMessage({ type: 'GET_GLOBAL_OVERLAY_MEDIA' }, (res) => {
+        globalOverlayRequested = false;
+        if (chrome.runtime.lastError || !res?.src) {
+          globalOverlayFailed = true;
+          return;
+        }
+        globalOverlayDataUrl = res.src;
+        const img = shadow?.getElementById('globalOverlayImg');
+        if (img && img.dataset.appliedSrc !== res.src) {
+          img.dataset.appliedSrc = res.src;
+          img.src = res.src;
+        }
+        syncGlobalOverlay();
+      });
+    } catch {
+      globalOverlayRequested = false;
+      globalOverlayFailed = true;
+    }
+  }
+
+  function applyGlobalOverlayStyles() {
+    if (!OVERLAY_CFG || !shadow) return;
+    const img = shadow.getElementById('globalOverlayImg');
+    if (!img) return;
+    const w = `${OVERLAY_CFG.sizePct}vw`;
+    const h = `${OVERLAY_CFG.sizePct}vh`;
+    img.style.width = w;
+    img.style.height = h;
+    img.style.maxWidth = w;
+    img.style.maxHeight = h;
+    img.style.opacity = String(OVERLAY_CFG.opacityPct / 100);
+  }
+
+  function isGlobalOverlayWanted() {
+    if (!OVERLAY_CFG) return false;
+    if (document.visibilityState !== 'visible') return false;
+    const reactionLive = reactActive && !reactHiding;
+    const stateLive = !!(latestState?.proMaxActive || latestState?.gustavoActive);
+    return reactionLive || stateLive;
+  }
+
+  function syncGlobalOverlay() {
+    if (!shadow) return;
+    const layer = shadow.getElementById('globalOverlay');
+    const img = shadow.getElementById('globalOverlayImg');
+    if (!layer || !img) return;
+    const on = isGlobalOverlayWanted();
+    if (on) {
+      applyGlobalOverlayStyles();
+      loadGlobalOverlayMedia();
+      if (globalOverlayDataUrl && img.dataset.appliedSrc !== globalOverlayDataUrl) {
+        img.dataset.appliedSrc = globalOverlayDataUrl;
+        img.src = globalOverlayDataUrl;
+      }
+    }
+    layer.classList.toggle('on', on);
+  }
+
+  // ---------------------------------------------------------------------------
+  // REAÇÕES: centered media at 40% opacity. Image/gif reactions show for
+  // durationMs; image+mp3 and muted-video+mp3 play the mp3 in the offscreen
+  // audio engine (capped at durationMs, hides when audio ends); video plays its
+  // own sound once and hides when it ends. `imageFadeMs` fades ONLY the image
+  // early. Always auto-fade, no manual close.
   // ---------------------------------------------------------------------------
   function getReactEls() {
     return {
@@ -670,9 +795,24 @@
       video.onended = null;
       video.onerror = null;
       video.pause();
+      video.loop = false;
       video.removeAttribute('src');
       video.load();
     } catch {}
+  }
+
+  function applyReactionSize(spec) {
+    const { img, video } = getReactEls();
+    const pct = Math.min(100, Math.max(5, Number(spec?.sizePct) || 100));
+    const w = `${pct}vw`;
+    const h = `${pct}vh`;
+    for (const el of [img, video]) {
+      if (!el) continue;
+      el.style.width = w;
+      el.style.height = h;
+      el.style.maxWidth = w;
+      el.style.maxHeight = h;
+    }
   }
 
   function loadReactionImage(reaction) {
@@ -717,15 +857,19 @@
     }
   }
 
-  function applyReactionVideoSrc(src, kind, reaction) {
+  function applyReactionVideoSrc(src, kind, reaction, muted, loop) {
     const { video } = getReactEls();
     if (!video) return;
-    video.onended = () => hideReaction();
+    video.onended = () => {
+      if (!loop) hideReaction();
+    };
     video.onerror = () => {
       if (kind === 'blob' && !reactionVideosDataRequested.has(reaction)) {
         requestReactionVideoDataUrl(reaction, (dataUrl) => {
           if (currentReaction === reaction && reactActive && !reactHiding) {
-            applyReactionVideoSrc(dataUrl, 'data', reaction);
+            const spec = REACTION_MEDIA[reaction];
+            const m = !!spec?.mutedVideo;
+            applyReactionVideoSrc(dataUrl, 'data', reaction, m, m);
           }
         });
         return;
@@ -733,7 +877,8 @@
       hideReaction();
     };
     try {
-      video.muted = false;
+      video.loop = !!loop;
+      video.muted = !!muted;
       video.src = src;
       video.currentTime = 0;
       const p = video.play();
@@ -742,6 +887,10 @@
           if (currentReaction !== reaction || !reactActive) return;
           // Viewers can trigger while the host is idle; if autoplay with sound is
           // blocked, fall back to muted so the video still appears.
+          if (muted) {
+            hideReaction();
+            return;
+          }
           try {
             video.muted = true;
             video.play().catch(() => hideReaction());
@@ -759,13 +908,16 @@
     const spec = REACTION_MEDIA[reaction];
     const { video } = getReactEls();
     if (!video || !spec?.videoPath) return;
+    // muted-video+mp3: video is muted + loops while the offscreen mp3 plays.
+    const muted = !!spec.mutedVideo;
+    const loop = !!spec.mutedVideo;
     const readyCheck = () => currentReaction === reaction && reactActive && !reactHiding;
     if (reactionVideoUrls[reaction]) {
-      applyReactionVideoSrc(reactionVideoUrls[reaction], 'blob', reaction);
+      applyReactionVideoSrc(reactionVideoUrls[reaction], 'blob', reaction, muted, loop);
       return;
     }
     if (reactionVideoDataUrls[reaction]) {
-      applyReactionVideoSrc(reactionVideoDataUrls[reaction], 'data', reaction);
+      applyReactionVideoSrc(reactionVideoDataUrls[reaction], 'data', reaction, muted, loop);
       return;
     }
     if (reactionVideosRequested.has(reaction)) return;
@@ -778,20 +930,20 @@
         })
         .then((blob) => {
           reactionVideoUrls[reaction] = URL.createObjectURL(blob);
-          if (readyCheck()) applyReactionVideoSrc(reactionVideoUrls[reaction], 'blob', reaction);
+          if (readyCheck()) applyReactionVideoSrc(reactionVideoUrls[reaction], 'blob', reaction, muted, loop);
         })
         .catch(() => {
           reactionVideosRequested.delete(reaction);
           if (readyCheck()) {
             requestReactionVideoDataUrl(reaction, (dataUrl) => {
-              if (readyCheck()) applyReactionVideoSrc(dataUrl, 'data', reaction);
+              if (readyCheck()) applyReactionVideoSrc(dataUrl, 'data', reaction, muted, loop);
             });
           }
         });
     } catch {
       reactionVideosRequested.delete(reaction);
       requestReactionVideoDataUrl(reaction, (dataUrl) => {
-        if (readyCheck()) applyReactionVideoSrc(dataUrl, 'data', reaction);
+        if (readyCheck()) applyReactionVideoSrc(dataUrl, 'data', reaction, muted, loop);
       });
     }
   }
@@ -808,7 +960,9 @@
     reactSeq = seq;
     currentReaction = reaction;
     reactOpen = false;
-    clearTimeout(reactHideTimer);
+    clearTimeout(reactHideTimer); reactHideTimer = null;
+    clearTimeout(reactImageFadeTimer); reactImageFadeTimer = null;
+    clearTimeout(reactCleanupTimer); reactCleanupTimer = null;
     const reactPanel = shadow.getElementById('hReactPanel');
     if (reactPanel) reactPanel.classList.remove('open');
 
@@ -820,18 +974,23 @@
     stopReactionVideo();
     try { img.onerror = null; img.removeAttribute('src'); } catch {}
     img.style.display = 'none';
+    img.style.opacity = '';
     video.style.display = 'none';
+    applyReactionSize(spec);
 
+    const durationMs = spec.durationMs > 0 ? spec.durationMs : DEFAULT_REACTION_MS;
     if (spec.kind === 'image') {
       loadReactionImage(reaction);
       img.onerror = () => { if (reactSeq === seq) hideReaction(); };
       if (reactionImages[reaction]) img.src = reactionImages[reaction];
       img.style.display = 'block';
       layer.classList.add('on');
-      if (spec.imageFadeMs) {
-        // Reaction 4 fades the gif at 4s (music plays to the end); reaction 1 ends at 5s.
-        reactHideTimer = setTimeout(() => {
-          if (reactSeq === seq) hideReaction();
+      if (spec.imageFadeMs > 0) {
+        // Fades ONLY the image at imageFadeMs; the layer/mp3 keep going until
+        // durationMs (or until the audio ends first).
+        reactImageFadeTimer = setTimeout(() => {
+          reactImageFadeTimer = null;
+          if (reactSeq === seq && reactActive && !reactHiding) img.style.opacity = '0';
         }, spec.imageFadeMs);
       }
     } else {
@@ -839,6 +998,14 @@
       layer.classList.add('on');
       playReactionVideo(reaction);
     }
+    // Max runtime for every reaction type: image/gif without audio end here;
+    // mp3 reactions are also capped at durationMs in the offscreen engine and
+    // hide earlier if the audio ends first; videos hide when they end naturally.
+    reactHideTimer = setTimeout(() => {
+      reactHideTimer = null;
+      if (reactSeq === seq) hideReaction();
+    }, durationMs);
+    syncGlobalOverlay();
   }
 
   function hideReaction() {
@@ -846,8 +1013,15 @@
     reactHiding = true;
     const layer = shadow?.getElementById('reactLayer');
     if (layer) layer.classList.remove('on');
-    clearTimeout(reactHideTimer);
-    reactHideTimer = setTimeout(() => {
+    clearTimeout(reactHideTimer); reactHideTimer = null;
+    clearTimeout(reactImageFadeTimer); reactImageFadeTimer = null;
+    // Cut whichever mp3 is still playing for THIS reaction in the offscreen engine
+    // (seq-scoped so a newer reaction's audio is never stopped by an old fade).
+    try { chrome.runtime.sendMessage({ type: 'STOP_REACTION_AUDIO', seq: reactSeq }).catch(() => {}); } catch {}
+    syncGlobalOverlay();
+    clearTimeout(reactCleanupTimer);
+    reactCleanupTimer = setTimeout(() => {
+      reactCleanupTimer = null;
       reactHiding = false;
       reactActive = false;
       currentReaction = '';
@@ -855,9 +1029,11 @@
       const { img, video } = getReactEls();
       if (img) {
         img.style.display = 'none';
+        img.style.opacity = '';
         try { img.removeAttribute('src'); } catch {}
       }
       if (video) video.style.display = 'none';
+      syncGlobalOverlay();
       refreshState();
     }, 520);
   }
@@ -898,6 +1074,7 @@
   function applyState(state) {
     if (!state) return;
     latestState = state;
+    syncGlobalOverlay();
     syncReelPause(!!state.pauseActive);
     const isVisible = document.visibilityState === 'visible';
     const streaming = !!state.isStreaming;
@@ -1021,6 +1198,7 @@
 
   chrome.runtime.sendMessage({ type: 'GET_HOST_STATE' }, (st) => applyState(st));
   loadGifDataUrls();
+  loadGlobalOverlayMedia();
   // Safety net: keeps the host dock / PRO MAX layer in sync even if a broadcast is missed.
   setInterval(() => {
     if (document.visibilityState === 'visible') refreshState();

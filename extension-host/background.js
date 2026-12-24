@@ -1,3 +1,5 @@
+importScripts('reactions-data.js');
+
 const OFFSCREEN_URL = chrome.runtime.getURL('offscreen.html');
 const GIF_ASSETS = {
   alarm: 'assets/gem-alarm.gif',
@@ -15,41 +17,27 @@ const GUSTAVO_ASSETS = {
 };
 
 // Reactions: triggered by the host or any spectator, displayed ONLY on the host
-// screen (the host extension overlay). The mp3 always plays through the offscreen
-// audio engine so the page can never block the sound.
-// `imageFadeMs` fades only the image early while the audio keeps playing to the end.
-// `maxMs` cuts the audio short (reaction 1: 5s).
-const REACTION_ASSETS = {
-  arthur: {
-    label: '1 - arthur esvael',
-    image: { path: 'assets/reactions/arthur-esvael.jpg', mime: 'image/jpeg' },
-    audio: 'assets/reactions/arthur-esvael.mp3',
-    maxMs: 5000
-  },
-  showdebola: {
-    label: '2 - show de bola',
-    video: { path: 'assets/reactions/show-de-bola.mp4', mime: 'video/mp4' }
-  },
-  ficacaladinha: {
-    label: '3 - fica caladinha',
-    image: { path: 'assets/reactions/fica-caladinha.jpg', mime: 'image/jpeg' },
-    audio: 'assets/reactions/fica-caladinha.mp3'
-  },
-  jadealert: {
-    label: '4 - jade alert',
-    image: { path: 'assets/reactions/jade-alert.gif', mime: 'image/gif', fadeMs: 4000 },
-    audio: 'assets/reactions/jade-alert.mp3'
-  },
-  anoes: {
-    label: '5 - os anões estão com alzheimer',
-    video: { path: 'assets/reactions/os-anoes-estao-com-alzheimer.mp4', mime: 'video/mp4' }
-  },
-  tuesarna: {
-    label: '6 - tu é sarna',
-    image: { path: 'assets/reactions/tu-e-sarna.jpg', mime: 'image/jpeg' },
-    audio: 'assets/reactions/tu-e-sarna.mp3'
-  }
-};
+// screen (the host extension overlay). Data comes from reactions-data.js, which
+// reaction-manager generates from reactions.json.
+// MP3 reactions always play through the offscreen audio engine so the page can
+// never block the sound; `durationMs` is the max runtime and the audio cap.
+// (Image reactions may also fade just the image early via `imageFadeMs`.)
+const REACTION_CONFIG = globalThis.REELS_REACTIONS_CONFIG || { version: 1, overlay: null, reactions: [] };
+const REACTION_ASSETS = {};
+for (const entry of Array.isArray(REACTION_CONFIG.reactions) ? REACTION_CONFIG.reactions : []) {
+  if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
+  REACTION_ASSETS[entry.id] = {
+    label: String(entry.label || entry.id),
+    type: entry.type || (entry.video ? 'video' : 'image'),
+    image: entry.image?.path ? { path: entry.image.path, mime: entry.image.mime || 'image/png' } : null,
+    video: entry.video?.path ? { path: entry.video.path, mime: entry.video.mime || 'video/mp4' } : null,
+    audio: entry.audio?.path || null,
+    maxMs: Math.max(0, Number(entry.durationMs) || 0)
+  };
+}
+const GLOBAL_OVERLAY_MEDIA = REACTION_CONFIG.overlay?.image?.path
+  ? { path: REACTION_CONFIG.overlay.image.path, mime: REACTION_CONFIG.overlay.image.mime || 'image/png' }
+  : null;
 let reactionSeq = 0;
 
 const GITHUB_REPO = 'LuccaDMB/reels-live-app';
@@ -146,6 +134,26 @@ function getReactionVideoDataUrl(reaction) {
       .catch(() => '');
   }
   return reactionVideoPromises[reaction];
+}
+
+// Global overlay artwork (shown over reactions, PRO MAX and GUSTAVO) handed to
+// the content script as a data: URL, same CSP workaround as the reactions above.
+let globalOverlayPromise = null;
+function getGlobalOverlayDataUrl() {
+  if (!GLOBAL_OVERLAY_MEDIA) return Promise.resolve('');
+  if (!globalOverlayPromise) {
+    globalOverlayPromise = fetch(chrome.runtime.getURL(GLOBAL_OVERLAY_MEDIA.path))
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      })
+      .then((buf) => `data:${GLOBAL_OVERLAY_MEDIA.mime};base64,${arrayBufferToBase64(buf)}`)
+      .catch(() => {
+        globalOverlayPromise = null;
+        return '';
+      });
+  }
+  return globalOverlayPromise;
 }
 
 function utf8ToBase64(str) {
@@ -450,7 +458,7 @@ async function injectOverlayIntoExistingTabs() {
     for (const tab of tabs) {
       if (!tab.id || !isInjectableUrl(tab.url)) continue;
       try {
-        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['host-overlay.js'] });
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['reactions-data.js', 'host-overlay.js'] });
         if (isInstagramUrl(tab.url)) {
           await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['instagram-detector.js'] });
         }
@@ -468,7 +476,7 @@ async function sendOverlayStateToTab(tabId, state) {
   } catch {
     // Tab was open before the extension loaded/reloaded: inject automatically, no F5 needed.
     try {
-      await chrome.scripting.executeScript({ target: { tabId }, files: ['host-overlay.js'] });
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['reactions-data.js', 'host-overlay.js'] });
       await chrome.tabs.sendMessage(tabId, { type: 'HOST_OVERLAY_STATE', state });
     } catch {}
   }
@@ -512,7 +520,7 @@ async function broadcastToOverlayTabs(message) {
         await chrome.tabs.sendMessage(tab.id, message);
       } catch {
         try {
-          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['host-overlay.js'] });
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['reactions-data.js', 'host-overlay.js'] });
           await chrome.tabs.sendMessage(tab.id, message);
         } catch {}
       }
@@ -631,6 +639,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === 'GET_REACTION_VIDEO') {
     getReactionVideoDataUrl(String(msg.reaction || '')).then((video) => sendResponse({ video })).catch(() => sendResponse({ video: '' }));
     return true;
+  }
+
+  if (msg?.type === 'GET_GLOBAL_OVERLAY_MEDIA') {
+    getGlobalOverlayDataUrl().then((src) => sendResponse({ src })).catch(() => sendResponse({ src: '' }));
+    return true;
+  }
+
+  if (msg?.type === 'STOP_REACTION_AUDIO') {
+    // Host overlay finished/hid a reaction: cut its audio in the offscreen engine.
+    // `seq` scopes the stop so an older reaction's fade never silences a newer one.
+    const payload = { target: 'host-offscreen', type: 'STOP_REACTION_AUDIO' };
+    if (msg.seq != null) payload.seq = msg.seq;
+    chrome.runtime.sendMessage(payload).catch(() => {});
+    return;
   }
 
   if (msg?.type === 'TRIGGER_REACTION') {

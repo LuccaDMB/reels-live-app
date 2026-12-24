@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "overlay": null,
+  "reactions": [
+    {
+      "id": "arthur",
+      "label": "arthur esvael",
+      "type": "image-mp3",
+      "sizePct": 100,
+      "durationMs": 5000,
+      "image": {
+        "path": "assets/reactions/arthur-esvael.jpg",
+        "mime": "image/jpeg"
+      },
+      "audio": {
+        "path": "assets/reactions/arthur-esvael.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
+      "id": "showdebola",
+      "label": "show de bola",
+      "type": "video",
+      "sizePct": 100,
+      "durationMs": 2000,
+      "video": {
+        "path": "assets/reactions/show-de-bola.mp4",
+        "mime": "video/mp4"
+      }
+    },
+    {
+      "id": "ficacaladinha",
+      "label": "fica caladinha",
+      "type": "image-mp3",
+      "sizePct": 100,
+      "durationMs": 2000,
+      "image": {
+        "path": "assets/reactions/fica-caladinha.jpg",
+        "mime": "image/jpeg"
+      },
+      "audio": {
+        "path": "assets/reactions/fica-caladinha.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
+      "id": "jadealert",
+      "label": "jade alert",
+      "type": "image-mp3",
+      "sizePct": 100,
+      "durationMs": 8000,
+      "imageFadeMs": 4000,
+      "image": {
+        "path": "assets/reactions/jade-alert.gif",
+        "mime": "image/gif"
+      },
+      "audio": {
+        "path": "assets/reactions/jade-alert.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
+      "id": "anoes",
+      "label": "os anões estão com alzheimer",
+      "type": "video",
+      "sizePct": 100,
+      "durationMs": 6000,
+      "video": {
+        "path": "assets/reactions/os-anoes-estao-com-alzheimer.mp4",
+        "mime": "video/mp4"
+      }
+    },
+    {
+      "id": "tuesarna",
+      "label": "tu é sarna",
+      "type": "image-mp3",
+      "sizePct": 100,
+      "durationMs": 5000,
+      "image": {
+        "path": "assets/reactions/tu-e-sarna.jpg",
+        "mime": "image/jpeg"
+      },
+      "audio": {
+        "path": "assets/reactions/tu-e-sarna.mp3",
+        "mime": "audio/mpeg"
+      }
+    }
+  ]
+}

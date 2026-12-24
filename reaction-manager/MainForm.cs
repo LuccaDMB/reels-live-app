@@ -1,0 +1,755 @@
+using System.Globalization;
+
+namespace ReactionManager;
+
+public sealed class MainForm : Form
+{
+    private string _repoRoot;
+    private List<ReactionDraft> _drafts = new();
+    private HashSet<string> _knownAssets = new(StringComparer.OrdinalIgnoreCase);
+    private OverlayConfig? _overlay;
+    private string? _newOverlaySource;
+    private bool _busy;
+    private bool _updatingOverlayUi;
+
+    private readonly Label _lblRepo = new();
+    private readonly Button _btnChooseRepo = new();
+    private readonly ListView _list = new();
+    private readonly Button _btnAdd = new();
+    private readonly Button _btnEdit = new();
+    private readonly Button _btnRemove = new();
+    private readonly PictureBox _picOverlay = new();
+    private readonly Label _lblOverlayFile = new();
+    private readonly Button _btnPickOverlay = new();
+    private readonly Button _btnRemoveOverlay = new();
+    private readonly ComboBox _cboOverlaySize = new();
+    private readonly NumericUpDown _numOverlayOpacity = new();
+    private readonly TextBox _txtLog = new();
+    private readonly Button _btnSave = new();
+    private readonly Button _btnReload = new();
+
+    public MainForm(string repoRoot)
+    {
+        _repoRoot = repoRoot;
+        BuildUi();
+        LoadFromDisk();
+        AppendLog("Pronto. Projeto: " + _repoRoot);
+    }
+
+    // ------------------------------------------------------------------ UI
+    private void BuildUi()
+    {
+        Text = "Gerenciador de Reações — Reels Live";
+        ClientSize = new Size(1000, 752);
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen;
+        AutoScaleMode = AutoScaleMode.Font;
+        Font = new Font("Segoe UI", 9.5f);
+        BackColor = Color.FromArgb(245, 246, 249);
+
+        var title = new Label
+        {
+            Text = "Gerenciador de Reações — Reels Live",
+            Location = new Point(16, 10),
+            Size = new Size(700, 32),
+            Font = new Font("Segoe UI", 15f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(20, 24, 31)
+        };
+        Controls.Add(title);
+
+        var subtitle = new Label
+        {
+            Text = "Adicione, edite ou remova reações e escolha o overlay global. Ao salvar, o app atualiza a extensão do host, " +
+                   "o espectador web e faz commit + push no Git.",
+            Location = new Point(18, 42),
+            Size = new Size(960, 22),
+            ForeColor = Color.FromArgb(88, 94, 106)
+        };
+        Controls.Add(subtitle);
+
+        _lblRepo.Location = new Point(18, 70);
+        _lblRepo.Size = new Size(806, 24);
+        _lblRepo.AutoEllipsis = true;
+        _lblRepo.ForeColor = Color.FromArgb(50, 56, 68);
+        Controls.Add(_lblRepo);
+
+        _btnChooseRepo.Text = "Alterar pasta…";
+        _btnChooseRepo.Location = new Point(836, 66);
+        _btnChooseRepo.Size = new Size(146, 28);
+        _btnChooseRepo.UseVisualStyleBackColor = true;
+        _btnChooseRepo.Click += (_, _) => ChooseRepoFolder();
+        Controls.Add(_btnChooseRepo);
+
+        // Reactions
+        var grpReactions = new GroupBox
+        {
+            Text = "Reações (aparecem no overlay do host quando acionadas pelo host ou por espectadores)",
+            Location = new Point(16, 100),
+            Size = new Size(968, 290),
+            BackColor = Color.White
+        };
+        Controls.Add(grpReactions);
+
+        _list.Location = new Point(12, 26);
+        _list.Size = new Size(800, 250);
+        _list.View = View.Details;
+        _list.FullRowSelect = true;
+        _list.HideSelection = false;
+        _list.MultiSelect = false;
+        _list.GridLines = true;
+        _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+        _list.Columns.Add("#", 44);
+        _list.Columns.Add("Reação", 330);
+        _list.Columns.Add("Tipo", 170);
+        _list.Columns.Add("Tamanho", 82);
+        _list.Columns.Add("Duração", 90);
+        _list.SelectedIndexChanged += (_, _) => UpdateReactionButtons();
+        _list.DoubleClick += (_, _) => EditSelected();
+        grpReactions.Controls.Add(_list);
+
+        void AddActionButton(Button b, string text, int y)
+        {
+            b.Text = text;
+            b.Location = new Point(824, y);
+            b.Size = new Size(132, 34);
+            b.UseVisualStyleBackColor = true;
+            grpReactions.Controls.Add(b);
+        }
+        AddActionButton(_btnAdd, "Adicionar reação…", 26);
+        AddActionButton(_btnEdit, "Editar…", 68);
+        AddActionButton(_btnRemove, "Remover", 110);
+        _btnAdd.Click += (_, _) => AddReaction();
+        _btnEdit.Click += (_, _) => EditSelected();
+        _btnRemove.Click += (_, _) => RemoveSelected();
+
+        var reactionHint = new Label
+        {
+            Text = "O número (1, 2, 3…) é a ordem da lista e aparece nos menus de reações. Duplo clique edita.",
+            Location = new Point(824, 158),
+            Size = new Size(134, 100),
+            ForeColor = Color.FromArgb(100, 106, 118)
+        };
+        grpReactions.Controls.Add(reactionHint);
+
+        // Global overlay
+        var grpOverlay = new GroupBox
+        {
+            Text = "Overlay global (aparece por cima de qualquer reação, do PRO MAX e do GUSTAVO)",
+            Location = new Point(16, 398),
+            Size = new Size(968, 202),
+            BackColor = Color.White
+        };
+        Controls.Add(grpOverlay);
+
+        _picOverlay.Location = new Point(14, 26);
+        _picOverlay.Size = new Size(230, 130);
+        _picOverlay.BorderStyle = BorderStyle.FixedSingle;
+        _picOverlay.SizeMode = PictureBoxSizeMode.Zoom;
+        _picOverlay.BackColor = Color.FromArgb(24, 26, 32);
+        grpOverlay.Controls.Add(_picOverlay);
+
+        _lblOverlayFile.Location = new Point(258, 28);
+        _lblOverlayFile.Size = new Size(316, 22);
+        _lblOverlayFile.AutoEllipsis = true;
+        _lblOverlayFile.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        _lblOverlayFile.ForeColor = Color.FromArgb(36, 42, 54);
+        grpOverlay.Controls.Add(_lblOverlayFile);
+
+        var overlayHint = new Label
+        {
+            Text = "PNG, JPG, GIF ou WEBP exibido sobre as reações, o PRO MAX e o GUSTAVO enquanto estiverem na tela (some junto).",
+            Location = new Point(258, 52),
+            Size = new Size(316, 44),
+            ForeColor = Color.FromArgb(100, 106, 118)
+        };
+        grpOverlay.Controls.Add(overlayHint);
+
+        _btnPickOverlay.Text = "Escolher imagem…";
+        _btnPickOverlay.Location = new Point(258, 106);
+        _btnPickOverlay.Size = new Size(150, 32);
+        _btnPickOverlay.UseVisualStyleBackColor = true;
+        _btnPickOverlay.Click += (_, _) => PickOverlay();
+        grpOverlay.Controls.Add(_btnPickOverlay);
+
+        _btnRemoveOverlay.Text = "Remover overlay";
+        _btnRemoveOverlay.Location = new Point(416, 106);
+        _btnRemoveOverlay.Size = new Size(146, 32);
+        _btnRemoveOverlay.UseVisualStyleBackColor = true;
+        _btnRemoveOverlay.Click += (_, _) => RemoveOverlay();
+        grpOverlay.Controls.Add(_btnRemoveOverlay);
+
+        var lblSize = new Label { Text = "Tamanho do overlay:", Location = new Point(600, 28), Size = new Size(180, 22), ForeColor = Color.FromArgb(50, 56, 68) };
+        grpOverlay.Controls.Add(lblSize);
+        _cboOverlaySize.Location = new Point(600, 52);
+        _cboOverlaySize.Size = new Size(130, 27);
+        _cboOverlaySize.DropDownStyle = ComboBoxStyle.DropDownList;
+        foreach (var s in SizeChoice.ForOverlay) _cboOverlaySize.Items.Add(s);
+        _cboOverlaySize.SelectedIndexChanged += (_, _) =>
+        {
+            if (_updatingOverlayUi || _overlay is null) return;
+            if (_cboOverlaySize.SelectedItem is SizeChoice sc) _overlay.SizePct = sc.Pct;
+        };
+        grpOverlay.Controls.Add(_cboOverlaySize);
+
+        var lblOpacity = new Label { Text = "Opacidade (%):", Location = new Point(750, 28), Size = new Size(180, 22), ForeColor = Color.FromArgb(50, 56, 68) };
+        grpOverlay.Controls.Add(lblOpacity);
+        _numOverlayOpacity.Location = new Point(750, 52);
+        _numOverlayOpacity.Size = new Size(80, 27);
+        _numOverlayOpacity.Minimum = 10;
+        _numOverlayOpacity.Maximum = 100;
+        _numOverlayOpacity.Increment = 5;
+        _numOverlayOpacity.Value = 100;
+        _numOverlayOpacity.ValueChanged += (_, _) =>
+        {
+            if (_updatingOverlayUi || _overlay is null) return;
+            _overlay.OpacityPct = (int)_numOverlayOpacity.Value;
+        };
+        grpOverlay.Controls.Add(_numOverlayOpacity);
+        var lblPct = new Label { Text = "%", Location = new Point(836, 56), Size = new Size(24, 22), ForeColor = Color.FromArgb(50, 56, 68) };
+        grpOverlay.Controls.Add(lblPct);
+
+        var overlayHint2 = new Label
+        {
+            Text = "Tamanho 100% cobre a tela inteira (igual às reações em 100%).\r\nOpacidade 100% = imagem sólida.",
+            Location = new Point(600, 96),
+            Size = new Size(340, 44),
+            ForeColor = Color.FromArgb(100, 106, 118)
+        };
+        grpOverlay.Controls.Add(overlayHint2);
+
+        // Log + actions
+        var lblLog = new Label { Text = "Registro:", Location = new Point(18, 610), Size = new Size(200, 20), ForeColor = Color.FromArgb(50, 56, 68) };
+        Controls.Add(lblLog);
+
+        _txtLog.Location = new Point(16, 632);
+        _txtLog.Size = new Size(790, 100);
+        _txtLog.Multiline = true;
+        _txtLog.ReadOnly = true;
+        _txtLog.ScrollBars = ScrollBars.Vertical;
+        _txtLog.BackColor = Color.White;
+        _txtLog.Font = new Font("Consolas", 9f);
+        Controls.Add(_txtLog);
+
+        _btnSave.Text = "Salvar e publicar no Git";
+        _btnSave.Location = new Point(822, 632);
+        _btnSave.Size = new Size(162, 50);
+        _btnSave.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        _btnSave.BackColor = Color.FromArgb(22, 163, 74);
+        _btnSave.ForeColor = Color.White;
+        _btnSave.FlatStyle = FlatStyle.Flat;
+        _btnSave.FlatAppearance.BorderSize = 0;
+        _btnSave.FlatAppearance.MouseOverBackColor = Color.FromArgb(21, 128, 61);
+        _btnSave.UseVisualStyleBackColor = false;
+        _btnSave.Click += async (_, _) => await SaveAndPublishAsync();
+        Controls.Add(_btnSave);
+
+        _btnReload.Text = "Recarregar do disco";
+        _btnReload.Location = new Point(822, 690);
+        _btnReload.Size = new Size(162, 42);
+        _btnReload.UseVisualStyleBackColor = true;
+        _btnReload.Click += (_, _) => ReloadFromDiskClicked();
+        Controls.Add(_btnReload);
+    }
+
+    // ------------------------------------------------------------- data load
+    private void LoadFromDisk()
+    {
+        var cfg = ConfigStore.Load(_repoRoot);
+        _drafts = cfg.Reactions.Select(r => new ReactionDraft { Def = r.Clone(), IsNew = false }).ToList();
+        _knownAssets = PublishService.CollectReferencedAssetPaths(_repoRoot, cfg);
+        _overlay = cfg.Overlay?.Clone();
+        _newOverlaySource = null;
+        _lblRepo.Text = "Projeto: " + _repoRoot;
+        RefreshList();
+        RefreshOverlayUi();
+    }
+
+    private void RefreshList()
+    {
+        var keep = _list.SelectedIndices.Count > 0 ? _list.SelectedIndices[0] : -1;
+        _list.BeginUpdate();
+        try
+        {
+            _list.Items.Clear();
+            for (var i = 0; i < _drafts.Count; i++)
+            {
+                var d = _drafts[i].Def;
+                var item = new ListViewItem(new[]
+                {
+                    (i + 1).ToString(CultureInfo.InvariantCulture),
+                    d.Label,
+                    ReactionTypes.DisplayName(d.Type),
+                    d.SizePct + "%",
+                    ReactionTypes.FormatDuration(d.DurationMs)
+                })
+                { Tag = _drafts[i] };
+                _list.Items.Add(item);
+            }
+        }
+        finally
+        {
+            _list.EndUpdate();
+        }
+
+        if (_drafts.Count > 0)
+        {
+            if (keep < 0) keep = 0;
+            if (keep >= _drafts.Count) keep = _drafts.Count - 1;
+            _list.Items[keep].Selected = true;
+            _list.Items[keep].Focused = true;
+            _list.EnsureVisible(keep);
+        }
+        UpdateReactionButtons();
+    }
+
+    private void UpdateReactionButtons()
+    {
+        var hasSel = _list.SelectedIndices.Count > 0;
+        _btnAdd.Enabled = !_busy;
+        _btnEdit.Enabled = !_busy && hasSel;
+        _btnRemove.Enabled = !_busy && hasSel;
+    }
+
+    private void UpdateOverlayEnabled()
+    {
+        var hasOverlay = _overlay is not null;
+        _cboOverlaySize.Enabled = !_busy && hasOverlay;
+        _numOverlayOpacity.Enabled = !_busy && hasOverlay;
+        _btnRemoveOverlay.Enabled = !_busy && hasOverlay;
+        _btnPickOverlay.Enabled = !_busy;
+    }
+
+    private void RefreshOverlayUi()
+    {
+        _updatingOverlayUi = true;
+        try
+        {
+            if (_overlay is not null)
+            {
+                var ov = _overlay;
+                var idx = Array.FindIndex(SizeChoice.ForOverlay, s => s.Pct == ov.SizePct);
+                _cboOverlaySize.SelectedIndex = idx >= 0 ? idx : 0;
+                _numOverlayOpacity.Value = Math.Clamp(ov.OpacityPct, (int)_numOverlayOpacity.Minimum, (int)_numOverlayOpacity.Maximum);
+
+                string? srcPath = _newOverlaySource;
+                if (string.IsNullOrEmpty(srcPath))
+                {
+                    try { srcPath = ConfigStore.ResolveExtensionPath(_repoRoot, ov.Image.Path); }
+                    catch { srcPath = null; }
+                }
+                var name = string.IsNullOrEmpty(srcPath) ? ov.Image.Path : Path.GetFileName(srcPath);
+                _lblOverlayFile.Text = (_newOverlaySource is not null ? "Novo overlay: " + name + " (pendente)" : "Overlay atual: " + name);
+
+                var img = ImagePreview.TryLoad(srcPath);
+                var old = _picOverlay.Image;
+                _picOverlay.Image = img;
+                old?.Dispose();
+            }
+            else
+            {
+                _cboOverlaySize.SelectedIndex = 0;
+                _numOverlayOpacity.Value = 100;
+                _lblOverlayFile.Text = "Nenhum overlay configurado.";
+                var old = _picOverlay.Image;
+                _picOverlay.Image = null;
+                old?.Dispose();
+            }
+        }
+        finally
+        {
+            _updatingOverlayUi = false;
+        }
+        UpdateOverlayEnabled();
+    }
+
+    // ------------------------------------------------------------- reactions
+    private void AddReaction()
+    {
+        if (_busy) return;
+        var used = new HashSet<string>(_drafts.Select(d => d.Def.Id), StringComparer.Ordinal);
+        var draft = new ReactionDraft
+        {
+            IsNew = true,
+            Def = new ReactionDef
+            {
+                Label = "",
+                Type = ReactionTypes.ImageMp3,
+                SizePct = 100,
+                DurationMs = 5000
+            }
+        };
+        using var dlg = new ReactionEditDialog(draft, isNew: true, _repoRoot, label => Slug.Unique(Slug.FromLabel(label), used));
+        if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultDraft is null) return;
+        _drafts.Add(dlg.ResultDraft);
+        RefreshList();
+        var last = _list.Items.Count - 1;
+        if (last >= 0)
+        {
+            _list.Items[last].Selected = true;
+            _list.Items[last].Focused = true;
+            _list.EnsureVisible(last);
+        }
+        AppendLog($"Reação adicionada (pendente de salvar): {dlg.ResultDraft.Def.Label} [{dlg.ResultDraft.Def.Id}]");
+    }
+
+    private void EditSelected()
+    {
+        if (_busy || _list.SelectedItems.Count == 0) return;
+        var draft = _list.SelectedItems[0].Tag as ReactionDraft;
+        if (draft is null) return;
+        var index = _drafts.IndexOf(draft);
+        if (index < 0) return;
+        using var dlg = new ReactionEditDialog(draft, isNew: false, _repoRoot, _ => draft.Def.Id);
+        if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultDraft is null) return;
+        _drafts[index] = dlg.ResultDraft;
+        RefreshList();
+        if (index < _list.Items.Count)
+        {
+            _list.Items[index].Selected = true;
+            _list.Items[index].Focused = true;
+            _list.EnsureVisible(index);
+        }
+        AppendLog($"Reação editada (pendente de salvar): {dlg.ResultDraft.Def.Label} [{dlg.ResultDraft.Def.Id}]");
+    }
+
+    private void RemoveSelected()
+    {
+        if (_busy || _list.SelectedItems.Count == 0) return;
+        var draft = _list.SelectedItems[0].Tag as ReactionDraft;
+        if (draft is null) return;
+        var index = _drafts.IndexOf(draft);
+        if (index < 0) return;
+        var answer = MessageBox.Show(this,
+            $"Remover a reação \"{draft.Def.Label}\"?\n\nOs arquivos de mídia usados só por ela serão apagados ao salvar.",
+            "Remover reação", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (answer != DialogResult.Yes) return;
+        _drafts.RemoveAt(index);
+        RefreshList();
+        if (_drafts.Count > 0)
+        {
+            var next = Math.Min(index, _drafts.Count - 1);
+            _list.Items[next].Selected = true;
+            _list.Items[next].Focused = true;
+            _list.EnsureVisible(next);
+        }
+        AppendLog($"Reação removida (pendente de salvar): {draft.Def.Label} [{draft.Def.Id}]");
+    }
+
+    // --------------------------------------------------------------- overlay
+    private void PickOverlay()
+    {
+        if (_busy) return;
+        using var dlg = new OpenFileDialog
+        {
+            Title = "Escolher imagem do overlay",
+            Filter = "Imagens (*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        var path = dlg.FileName;
+        if (!ReactionTypes.IsImageFile(path))
+        {
+            MessageBox.Show(this, "Escolha um arquivo de imagem (png, jpg, jpeg, gif, webp ou bmp).", "Arquivo inválido", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (!CheckFileSize(path)) return;
+
+        var prevSize = _overlay?.SizePct ?? 100;
+        var prevOpacity = _overlay?.OpacityPct ?? 100;
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        _overlay = new OverlayConfig
+        {
+            Image = new MediaRef { Path = "assets/reactions/_overlay" + ext, Mime = ReactionTypes.MimeFor(path) ?? "image/png" },
+            SizePct = prevSize,
+            OpacityPct = prevOpacity
+        };
+        _newOverlaySource = path;
+        RefreshOverlayUi();
+        AppendLog("Overlay escolhido (pendente de salvar): " + Path.GetFileName(path));
+    }
+
+    private void RemoveOverlay()
+    {
+        if (_busy || _overlay is null) return;
+        _overlay = null;
+        _newOverlaySource = null;
+        RefreshOverlayUi();
+        AppendLog("Overlay removido (pendente de salvar).");
+    }
+
+    private bool CheckFileSize(string path)
+    {
+        try
+        {
+            var len = new FileInfo(path).Length;
+            if (len <= ReactionTypes.MaxFileBytes) return true;
+            MessageBox.Show(this,
+                $"O arquivo {Path.GetFileName(path)} tem {len / (1024.0 * 1024.0):0.0} MB e passa do limite de " +
+                $"{ReactionTypes.MaxFileBytes / (1024 * 1024)} MB por arquivo.",
+                "Arquivo muito grande", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Não foi possível ler o arquivo: " + ex.Message, "Erro", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------- saving
+    private void BuildFinalConfigAndCopies(out ReactionsConfig cfg, out List<PendingCopy> copies)
+    {
+        cfg = new ReactionsConfig
+        {
+            Version = 1,
+            Overlay = _overlay?.Clone(),
+            Reactions = _drafts.Select(d => d.Def.Clone()).ToList()
+        };
+        ConfigStore.Normalize(cfg);
+
+        var pending = new List<PendingCopy>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < cfg.Reactions.Count; i++)
+        {
+            var def = cfg.Reactions[i];
+            var draft = _drafts[i];
+            if (string.IsNullOrWhiteSpace(def.Id) || !ids.Add(def.Id))
+                throw new InvalidOperationException($"ID vazio ou duplicado na reação {i + 1}.");
+            if (string.IsNullOrWhiteSpace(def.Label))
+                throw new InvalidOperationException($"A reação {i + 1} está sem nome.");
+            if (!ReactionTypes.IsValid(def.Type))
+                throw new InvalidOperationException($"Tipo inválido na reação \"{def.Label}\".");
+            if (def.DurationMs <= 0)
+                throw new InvalidOperationException($"Duração inválida na reação \"{def.Label}\".");
+            if (def.SizePct is not (25 or 50 or 75 or 100))
+                throw new InvalidOperationException($"Tamanho inválido na reação \"{def.Label}\" (use 100%, 75%, 50% ou 25%).");
+
+            void RequireMedia(MediaRef? media, string what)
+            {
+                if (media is null || string.IsNullOrWhiteSpace(media.Path))
+                    throw new InvalidOperationException($"A reação \"{def.Label}\" precisa de {what}.");
+                RequireReactionAssetPath(media.Path, $"reação \"{def.Label}\"");
+            }
+            if (ReactionTypes.NeedsImage(def.Type)) RequireMedia(def.Image, "uma imagem");
+            if (ReactionTypes.NeedsVideo(def.Type)) RequireMedia(def.Video, "um vídeo");
+            if (ReactionTypes.NeedsAudio(def.Type)) RequireMedia(def.Audio, "um áudio MP3");
+
+            void AddPending(string? source, string? rel)
+            {
+                if (string.IsNullOrWhiteSpace(source)) return;
+                if (string.IsNullOrWhiteSpace(rel))
+                    throw new InvalidOperationException($"Mídia sem caminho de destino na reação \"{def.Label}\".");
+                pending.Add(new PendingCopy(Path.GetFullPath(source), ConfigStore.ResolveExtensionPath(_repoRoot, rel)));
+            }
+            AddPending(draft.NewImageSource, def.Image?.Path);
+            AddPending(draft.NewVideoSource, def.Video?.Path);
+            AddPending(draft.NewAudioSource, def.Audio?.Path);
+        }
+
+        if (cfg.Overlay is not null)
+        {
+            if (cfg.Overlay.SizePct is not (25 or 50 or 75 or 100))
+                throw new InvalidOperationException("Tamanho de overlay inválido (use 100%, 75%, 50% ou 25%).");
+            if (cfg.Overlay.OpacityPct is < 1 or > 100)
+                throw new InvalidOperationException("Opacidade de overlay inválida (use de 1 a 100%).");
+            var rel = cfg.Overlay.Image?.Path;
+            if (string.IsNullOrWhiteSpace(rel))
+                throw new InvalidOperationException("Caminho de imagem do overlay inválido.");
+            RequireReactionAssetPath(rel, "overlay");
+            if (!string.IsNullOrWhiteSpace(_newOverlaySource))
+                pending.Add(new PendingCopy(Path.GetFullPath(_newOverlaySource), ConfigStore.ResolveExtensionPath(_repoRoot, rel)));
+        }
+
+        PublishService.ValidatePendingCopies(pending);
+        var pendingDest = new HashSet<string>(pending.Select(p => p.DestinationFullPath), StringComparer.OrdinalIgnoreCase);
+        foreach (var full in PublishService.CollectReferencedAssetPaths(_repoRoot, cfg))
+        {
+            if (!pendingDest.Contains(full) && !File.Exists(full))
+                throw new FileNotFoundException("Arquivo referenciado não encontrado: " + PublishService.ToRepoRelPath(_repoRoot, full));
+        }
+        copies = pending;
+    }
+
+    private void RequireReactionAssetPath(string extensionRelPath, string context)
+    {
+        var assetsDir = Path.GetFullPath(Path.Combine(ConfigStore.HostDir(_repoRoot), "assets", "reactions"))
+                        + Path.DirectorySeparatorChar;
+        string resolved;
+        try { resolved = ConfigStore.ResolveExtensionPath(_repoRoot, extensionRelPath); }
+        catch { throw new InvalidOperationException($"Caminho de mídia inválido em {context}: {extensionRelPath}"); }
+        if (!extensionRelPath.StartsWith("assets/reactions/", StringComparison.Ordinal) ||
+            !resolved.StartsWith(assetsDir, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Caminho de mídia inesperado em {context}: {extensionRelPath}");
+    }
+
+    private static string BuildCommitMessage(ReactionsConfig cfg)
+    {
+        var overlay = cfg.Overlay is not null ? " + overlay" : "";
+        return $"Reações atualizadas pelo ReactionManager: {cfg.Reactions.Count} reação(ões){overlay}";
+    }
+
+    private async Task SaveAndPublishAsync()
+    {
+        if (_busy) return;
+        ReactionsConfig cfg;
+        List<PendingCopy> copies;
+        string message;
+        try
+        {
+            BuildFinalConfigAndCopies(out cfg, out copies);
+            message = BuildCommitMessage(cfg);
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERRO de validação: " + ex.Message);
+            MessageBox.Show(this, ex.Message, "Não foi possível salvar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        SetBusy(true);
+        AppendLog("――――――――――――――――――――――――――――――――――――――――");
+        AppendLog("Salvando configuração e arquivos...");
+
+        FileSaveResult fileResult;
+        try
+        {
+            fileResult = await Task.Run(() => PublishService.SaveFiles(_repoRoot, cfg, copies, _knownAssets, AppendLog));
+        }
+        catch (Exception ex)
+        {
+            SetBusy(false);
+            AppendLog("ERRO ao salvar arquivos: " + ex.Message);
+            MessageBox.Show(this, "Não foi possível salvar:\n\n" + ex.Message, "Erro ao salvar", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        // Files are written: pending sources are now copied into the repo.
+        _knownAssets = fileResult.NewReferencedAssets;
+        foreach (var d in _drafts)
+        {
+            d.NewImageSource = null;
+            d.NewVideoSource = null;
+            d.NewAudioSource = null;
+        }
+        _newOverlaySource = null;
+        RefreshList();
+        RefreshOverlayUi();
+        AppendLog("Arquivos salvos no repositório.");
+
+        GitResult git;
+        try
+        {
+            git = await Task.Run(() => GitPublisher.Publish(_repoRoot, fileResult.RelPathsToPublish, message, AppendLog));
+        }
+        catch (Exception ex)
+        {
+            git = new GitResult(false, ex.Message);
+        }
+
+        SetBusy(false);
+        if (git.Ok)
+        {
+            AppendLog("Concluído: " + git.Message);
+            MessageBox.Show(this,
+                "Reações salvas e publicadas no Git.\n\n" + git.Message +
+                "\n\nRecarregue a extensão do host e a extensão do espectador em chrome://extensions para aplicar.",
+                "Publicado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        else
+        {
+            AppendLog("ERRO no Git: " + git.Message);
+            MessageBox.Show(this,
+                "Os arquivos foram salvos no repositório, mas houve um erro ao publicar no Git:\n\n" + git.Message +
+                "\n\nVeja o registro na janela. Corrija o problema e clique em \"Salvar e publicar no Git\" novamente.",
+                "Falha ao publicar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    // ----------------------------------------------------------- misc actions
+    private void SetBusy(bool busy)
+    {
+        _busy = busy;
+        _btnChooseRepo.Enabled = !busy;
+        _btnReload.Enabled = !busy;
+        _btnSave.Enabled = !busy;
+        _btnSave.Text = busy ? "Publicando..." : "Salvar e publicar no Git";
+        UpdateReactionButtons();
+        UpdateOverlayEnabled();
+        UseWaitCursor = busy;
+    }
+
+    private void ReloadFromDiskClicked()
+    {
+        if (_busy) return;
+        var answer = MessageBox.Show(this,
+            "Descartar alterações não salvas e recarregar reactions.json do disco?",
+            "Recarregar", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (answer != DialogResult.Yes) return;
+        try
+        {
+            LoadFromDisk();
+            AppendLog("Configuração recarregada do disco.");
+        }
+        catch (Exception ex)
+        {
+            AppendLog("ERRO ao recarregar: " + ex.Message);
+            MessageBox.Show(this, "Não foi possível recarregar:\n\n" + ex.Message, "Erro", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ChooseRepoFolder()
+    {
+        if (_busy) return;
+        using var dlg = new FolderBrowserDialog
+        {
+            Description = "Selecione a pasta raiz do repositório Reels Live (a que contém extension-host e docs)",
+            UseDescriptionForTitle = true,
+            SelectedPath = _repoRoot
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        var chosen = ConfigStore.FindRepoRoot(dlg.SelectedPath)
+                     ?? (ConfigStore.IsRepoRoot(dlg.SelectedPath) ? Path.GetFullPath(dlg.SelectedPath) : null);
+        if (chosen is null)
+        {
+            MessageBox.Show(this,
+                "A pasta escolhida não parece ser o repositório Reels Live.\n\nSelecione a pasta que contém extension-host/reactions.json e docs/.",
+                "Pasta inválida", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (string.Equals(chosen, _repoRoot, StringComparison.OrdinalIgnoreCase)) return;
+        var answer = MessageBox.Show(this,
+            "Alterar o projeto para:\n" + chosen + "\n\nAlterações não salvas serão descartadas.",
+            "Alterar pasta do projeto", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (answer != DialogResult.Yes) return;
+        var old = _repoRoot;
+        _repoRoot = chosen;
+        try
+        {
+            LoadFromDisk();
+            AppendLog("Projeto alterado para: " + _repoRoot);
+        }
+        catch (Exception ex)
+        {
+            _repoRoot = old;
+            LoadFromDisk();
+            AppendLog("ERRO ao abrir o projeto escolhido: " + ex.Message);
+            MessageBox.Show(this, "Não foi possível abrir esse projeto:\n\n" + ex.Message, "Erro", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    // ------------------------------------------------------------------- log
+    private void AppendLog(string message)
+    {
+        if (_txtLog.IsDisposed) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke(new Action<string>(AppendLog), message); } catch { }
+            return;
+        }
+        _txtLog.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+        _txtLog.SelectionStart = _txtLog.TextLength;
+        _txtLog.ScrollToCaret();
+    }
+}

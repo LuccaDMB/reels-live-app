@@ -43,14 +43,26 @@
   // `durationMs` = max runtime (audio mp3 capped there too in the offscreen engine).
   // `imageFadeMs` fades ONLY the image early while the audio keeps playing.
   // `sizePct` = media box size (100 = exactly the old full-screen look).
+  // `transparencyPct` = how transparent the media is (0 = opaque, 60 = old 40%
+  // opacity look, 90 = almost invisible); runtime opacity = (100 - pct) / 100.
   const REACTION_CONFIG = globalThis.REELS_REACTIONS_CONFIG || { version: 1, overlay: null, reactions: [] };
   const REACTION_LIST = Array.isArray(REACTION_CONFIG.reactions) ? REACTION_CONFIG.reactions : [];
   const DEFAULT_REACTION_MS = 3000;
+  const DEFAULT_REACTION_TRANSPARENCY_PCT = 60;
+  const MIN_REACTION_TRANSPARENCY_PCT = 0;
+  const MAX_REACTION_TRANSPARENCY_PCT = 90;
   const REACTION_MEDIA = {};
+  function normalizeTransparencyPct(value) {
+    if (value === undefined || value === null || value === '') return DEFAULT_REACTION_TRANSPARENCY_PCT;
+    const n = Number(value);
+    if (!Number.isFinite(n)) return DEFAULT_REACTION_TRANSPARENCY_PCT;
+    return Math.min(MAX_REACTION_TRANSPARENCY_PCT, Math.max(MIN_REACTION_TRANSPARENCY_PCT, n));
+  }
   for (const entry of REACTION_LIST) {
     if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
     const hasVideo = !!entry.video?.path;
     const hasAudio = !!entry.audio?.path;
+    const transparencyPct = normalizeTransparencyPct(entry.transparencyPct);
     REACTION_MEDIA[entry.id] = {
       kind: hasVideo ? 'video' : 'image',
       type: String(entry.type || (hasVideo ? 'video' : 'image')),
@@ -59,6 +71,8 @@
       mutedVideo: hasVideo && hasAudio,
       sizePct: Math.min(100, Math.max(5, Number(entry.sizePct) || 100)),
       durationMs: Math.max(0, Number(entry.durationMs) || 0),
+      transparencyPct,
+      opacity: (100 - transparencyPct) / 100,
       imageFadeMs: Math.max(0, Number(entry.imageFadeMs) || 0)
     };
   }
@@ -774,11 +788,12 @@
   }
 
   // ---------------------------------------------------------------------------
-  // REAÇÕES: centered media at 40% opacity. Image/gif reactions show for
-  // durationMs; image+mp3 and muted-video+mp3 play the mp3 in the offscreen
-  // audio engine (capped at durationMs, hides when audio ends); video plays its
-  // own sound once and hides when it ends. `imageFadeMs` fades ONLY the image
-  // early. Always auto-fade, no manual close.
+  // REAÇÕES: centered media with per-reaction transparency (default 60% =>
+  // 40% opacity). Image/gif reactions show for durationMs; image+mp3 and
+  // muted-video+mp3 play the mp3 in the offscreen audio engine (capped at
+  // durationMs, hides when audio ends); video plays its own sound once and
+  // hides when it ends. `imageFadeMs` fades ONLY the image early. Always
+  // auto-fade, no manual close.
   // ---------------------------------------------------------------------------
   function getReactEls() {
     return {
@@ -812,6 +827,15 @@
       el.style.height = h;
       el.style.maxWidth = w;
       el.style.maxHeight = h;
+    }
+  }
+
+  function applyReactionOpacity(spec) {
+    const { img, video } = getReactEls();
+    const value = String(spec?.opacity ?? 0.4);
+    for (const el of [img, video]) {
+      if (!el) continue;
+      el.style.opacity = value;
     }
   }
 
@@ -974,9 +998,9 @@
     stopReactionVideo();
     try { img.onerror = null; img.removeAttribute('src'); } catch {}
     img.style.display = 'none';
-    img.style.opacity = '';
     video.style.display = 'none';
     applyReactionSize(spec);
+    applyReactionOpacity(spec);
 
     const durationMs = spec.durationMs > 0 ? spec.durationMs : DEFAULT_REACTION_MS;
     if (spec.kind === 'image') {
@@ -1032,7 +1056,10 @@
         img.style.opacity = '';
         try { img.removeAttribute('src'); } catch {}
       }
-      if (video) video.style.display = 'none';
+      if (video) {
+        video.style.display = 'none';
+        video.style.opacity = '';
+      }
       syncGlobalOverlay();
       refreshState();
     }, 520);

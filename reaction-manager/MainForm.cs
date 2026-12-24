@@ -23,7 +23,7 @@ public sealed class MainForm : Form
     private readonly Button _btnPickOverlay = new();
     private readonly Button _btnRemoveOverlay = new();
     private readonly ComboBox _cboOverlaySize = new();
-    private readonly NumericUpDown _numOverlayOpacity = new();
+    private readonly NumericUpDown _numOverlayTransparency = new();
     private readonly TextBox _txtLog = new();
     private readonly Button _btnSave = new();
     private readonly Button _btnReload = new();
@@ -36,23 +36,63 @@ public sealed class MainForm : Form
         AppendLog("Pronto. Projeto: " + _repoRoot);
     }
 
+    // Layout values below are logical pixels at 96 DPI; WinForms scales them to
+    // the current monitor DPI (e.g. 175% on 4K screens) via AutoScaleMode.Dpi.
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        ApplyWindowMetrics();
+    }
+
+    private void ApplyWindowMetrics()
+    {
+        var scale = DeviceDpi / 96f;
+        MinimumSize = new Size((int)Math.Round(860 * scale), (int)Math.Round(580 * scale));
+        ApplyListColumnWidths(scale);
+
+        // Never open larger than the working area: if the screen is too small,
+        // shrink to fit and let AutoScroll expose the rest.
+        var wa = Screen.FromControl(this).WorkingArea;
+        var targetW = Math.Min(Width, wa.Width);
+        var targetH = Math.Min(Height, wa.Height);
+        if (targetW < Width || targetH < Height)
+            Size = new Size(Math.Max(MinimumSize.Width, targetW), Math.Max(MinimumSize.Height, targetH));
+        Location = new Point(
+            wa.Left + Math.Max(0, (wa.Width - Width) / 2),
+            wa.Top + Math.Max(0, (wa.Height - Height) / 2));
+    }
+
+    private void ApplyListColumnWidths(float scale)
+    {
+        if (_list.Columns.Count != 6) return;
+        int S(int logical) => (int)Math.Round(logical * scale);
+        _list.Columns[0].Width = S(44);
+        _list.Columns[1].Width = S(316);
+        _list.Columns[2].Width = S(160);
+        _list.Columns[3].Width = S(86);
+        _list.Columns[4].Width = S(86);
+        _list.Columns[5].Width = S(122);
+    }
+
     // ------------------------------------------------------------------ UI
     private void BuildUi()
     {
         Text = "Gerenciador de Reações — Reels Live";
-        ClientSize = new Size(1000, 752);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(1080, 764);
+        MinimumSize = new Size(860, 580);
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MaximizeBox = true;
+        AutoScroll = true;
         StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Font;
         Font = new Font("Segoe UI", 9.5f);
         BackColor = Color.FromArgb(245, 246, 249);
 
         var title = new Label
         {
             Text = "Gerenciador de Reações — Reels Live",
-            Location = new Point(16, 10),
-            Size = new Size(700, 32),
+            Location = new Point(18, 10),
+            Size = new Size(900, 36),
             Font = new Font("Segoe UI", 15f, FontStyle.Bold),
             ForeColor = Color.FromArgb(20, 24, 31)
         };
@@ -62,21 +102,22 @@ public sealed class MainForm : Form
         {
             Text = "Adicione, edite ou remova reações e escolha o overlay global. Ao salvar, o app atualiza a extensão do host, " +
                    "o espectador web e faz commit + push no Git.",
-            Location = new Point(18, 42),
-            Size = new Size(960, 22),
+            Location = new Point(20, 48),
+            Size = new Size(1040, 24),
             ForeColor = Color.FromArgb(88, 94, 106)
         };
         Controls.Add(subtitle);
 
-        _lblRepo.Location = new Point(18, 70);
-        _lblRepo.Size = new Size(806, 24);
+        _lblRepo.Location = new Point(20, 78);
+        _lblRepo.Size = new Size(850, 26);
         _lblRepo.AutoEllipsis = true;
+        _lblRepo.TextAlign = ContentAlignment.MiddleLeft;
         _lblRepo.ForeColor = Color.FromArgb(50, 56, 68);
         Controls.Add(_lblRepo);
 
         _btnChooseRepo.Text = "Alterar pasta…";
-        _btnChooseRepo.Location = new Point(836, 66);
-        _btnChooseRepo.Size = new Size(146, 28);
+        _btnChooseRepo.Location = new Point(896, 74);
+        _btnChooseRepo.Size = new Size(168, 32);
         _btnChooseRepo.UseVisualStyleBackColor = true;
         _btnChooseRepo.Click += (_, _) => ChooseRepoFolder();
         Controls.Add(_btnChooseRepo);
@@ -85,14 +126,14 @@ public sealed class MainForm : Form
         var grpReactions = new GroupBox
         {
             Text = "Reações (aparecem no overlay do host quando acionadas pelo host ou por espectadores)",
-            Location = new Point(16, 100),
-            Size = new Size(968, 290),
+            Location = new Point(16, 110),
+            Size = new Size(1048, 290),
             BackColor = Color.White
         };
         Controls.Add(grpReactions);
 
-        _list.Location = new Point(12, 26);
-        _list.Size = new Size(800, 250);
+        _list.Location = new Point(14, 28);
+        _list.Size = new Size(850, 246);
         _list.View = View.Details;
         _list.FullRowSelect = true;
         _list.HideSelection = false;
@@ -100,10 +141,11 @@ public sealed class MainForm : Form
         _list.GridLines = true;
         _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
         _list.Columns.Add("#", 44);
-        _list.Columns.Add("Reação", 330);
-        _list.Columns.Add("Tipo", 170);
-        _list.Columns.Add("Tamanho", 82);
-        _list.Columns.Add("Duração", 90);
+        _list.Columns.Add("Reação", 316);
+        _list.Columns.Add("Tipo", 160);
+        _list.Columns.Add("Tamanho", 86);
+        _list.Columns.Add("Duração", 86);
+        _list.Columns.Add("Transparência", 122);
         _list.SelectedIndexChanged += (_, _) => UpdateReactionButtons();
         _list.DoubleClick += (_, _) => EditSelected();
         grpReactions.Controls.Add(_list);
@@ -111,23 +153,23 @@ public sealed class MainForm : Form
         void AddActionButton(Button b, string text, int y)
         {
             b.Text = text;
-            b.Location = new Point(824, y);
-            b.Size = new Size(132, 34);
+            b.Location = new Point(880, y);
+            b.Size = new Size(152, 36);
             b.UseVisualStyleBackColor = true;
             grpReactions.Controls.Add(b);
         }
-        AddActionButton(_btnAdd, "Adicionar reação…", 26);
-        AddActionButton(_btnEdit, "Editar…", 68);
-        AddActionButton(_btnRemove, "Remover", 110);
+        AddActionButton(_btnAdd, "Adicionar reação…", 28);
+        AddActionButton(_btnEdit, "Editar…", 72);
+        AddActionButton(_btnRemove, "Remover", 116);
         _btnAdd.Click += (_, _) => AddReaction();
         _btnEdit.Click += (_, _) => EditSelected();
         _btnRemove.Click += (_, _) => RemoveSelected();
 
         var reactionHint = new Label
         {
-            Text = "O número (1, 2, 3…) é a ordem da lista e aparece nos menus de reações. Duplo clique edita.",
-            Location = new Point(824, 158),
-            Size = new Size(134, 100),
+            Text = "O número é a ordem nos menus. Duplo clique edita.\r\nTransparência: 60% = padrão (40% visível); 90% = quase invisível.",
+            Location = new Point(878, 162),
+            Size = new Size(154, 112),
             ForeColor = Color.FromArgb(100, 106, 118)
         };
         grpReactions.Controls.Add(reactionHint);
@@ -136,22 +178,23 @@ public sealed class MainForm : Form
         var grpOverlay = new GroupBox
         {
             Text = "Overlay global (aparece por cima de qualquer reação, do PRO MAX e do GUSTAVO)",
-            Location = new Point(16, 398),
-            Size = new Size(968, 202),
+            Location = new Point(16, 408),
+            Size = new Size(1048, 208),
             BackColor = Color.White
         };
         Controls.Add(grpOverlay);
 
-        _picOverlay.Location = new Point(14, 26);
-        _picOverlay.Size = new Size(230, 130);
+        _picOverlay.Location = new Point(16, 26);
+        _picOverlay.Size = new Size(232, 136);
         _picOverlay.BorderStyle = BorderStyle.FixedSingle;
         _picOverlay.SizeMode = PictureBoxSizeMode.Zoom;
         _picOverlay.BackColor = Color.FromArgb(24, 26, 32);
         grpOverlay.Controls.Add(_picOverlay);
 
-        _lblOverlayFile.Location = new Point(258, 28);
-        _lblOverlayFile.Size = new Size(316, 22);
+        _lblOverlayFile.Location = new Point(272, 26);
+        _lblOverlayFile.Size = new Size(360, 24);
         _lblOverlayFile.AutoEllipsis = true;
+        _lblOverlayFile.TextAlign = ContentAlignment.MiddleLeft;
         _lblOverlayFile.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         _lblOverlayFile.ForeColor = Color.FromArgb(36, 42, 54);
         grpOverlay.Controls.Add(_lblOverlayFile);
@@ -159,30 +202,30 @@ public sealed class MainForm : Form
         var overlayHint = new Label
         {
             Text = "PNG, JPG, GIF ou WEBP exibido sobre as reações, o PRO MAX e o GUSTAVO enquanto estiverem na tela (some junto).",
-            Location = new Point(258, 52),
-            Size = new Size(316, 44),
+            Location = new Point(272, 52),
+            Size = new Size(360, 48),
             ForeColor = Color.FromArgb(100, 106, 118)
         };
         grpOverlay.Controls.Add(overlayHint);
 
         _btnPickOverlay.Text = "Escolher imagem…";
-        _btnPickOverlay.Location = new Point(258, 106);
-        _btnPickOverlay.Size = new Size(150, 32);
+        _btnPickOverlay.Location = new Point(272, 106);
+        _btnPickOverlay.Size = new Size(168, 34);
         _btnPickOverlay.UseVisualStyleBackColor = true;
         _btnPickOverlay.Click += (_, _) => PickOverlay();
         grpOverlay.Controls.Add(_btnPickOverlay);
 
         _btnRemoveOverlay.Text = "Remover overlay";
-        _btnRemoveOverlay.Location = new Point(416, 106);
-        _btnRemoveOverlay.Size = new Size(146, 32);
+        _btnRemoveOverlay.Location = new Point(448, 106);
+        _btnRemoveOverlay.Size = new Size(168, 34);
         _btnRemoveOverlay.UseVisualStyleBackColor = true;
         _btnRemoveOverlay.Click += (_, _) => RemoveOverlay();
         grpOverlay.Controls.Add(_btnRemoveOverlay);
 
-        var lblSize = new Label { Text = "Tamanho do overlay:", Location = new Point(600, 28), Size = new Size(180, 22), ForeColor = Color.FromArgb(50, 56, 68) };
+        var lblSize = new Label { Text = "Tamanho do overlay:", Location = new Point(636, 26), Size = new Size(148, 24), AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(50, 56, 68) };
         grpOverlay.Controls.Add(lblSize);
-        _cboOverlaySize.Location = new Point(600, 52);
-        _cboOverlaySize.Size = new Size(130, 27);
+        _cboOverlaySize.Location = new Point(636, 52);
+        _cboOverlaySize.Size = new Size(136, 28);
         _cboOverlaySize.DropDownStyle = ComboBoxStyle.DropDownList;
         foreach (var s in SizeChoice.ForOverlay) _cboOverlaySize.Items.Add(s);
         _cboOverlaySize.SelectedIndexChanged += (_, _) =>
@@ -192,38 +235,38 @@ public sealed class MainForm : Form
         };
         grpOverlay.Controls.Add(_cboOverlaySize);
 
-        var lblOpacity = new Label { Text = "Opacidade (%):", Location = new Point(750, 28), Size = new Size(180, 22), ForeColor = Color.FromArgb(50, 56, 68) };
-        grpOverlay.Controls.Add(lblOpacity);
-        _numOverlayOpacity.Location = new Point(750, 52);
-        _numOverlayOpacity.Size = new Size(80, 27);
-        _numOverlayOpacity.Minimum = 10;
-        _numOverlayOpacity.Maximum = 100;
-        _numOverlayOpacity.Increment = 5;
-        _numOverlayOpacity.Value = 100;
-        _numOverlayOpacity.ValueChanged += (_, _) =>
+        var lblOverlayTransparency = new Label { Text = "Transparência (%):", Location = new Point(800, 26), Size = new Size(232, 24), AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(50, 56, 68) };
+        grpOverlay.Controls.Add(lblOverlayTransparency);
+        _numOverlayTransparency.Location = new Point(800, 52);
+        _numOverlayTransparency.Size = new Size(96, 28);
+        _numOverlayTransparency.Minimum = 0;
+        _numOverlayTransparency.Maximum = 90;
+        _numOverlayTransparency.Increment = 5;
+        _numOverlayTransparency.Value = 0;
+        _numOverlayTransparency.ValueChanged += (_, _) =>
         {
             if (_updatingOverlayUi || _overlay is null) return;
-            _overlay.OpacityPct = (int)_numOverlayOpacity.Value;
+            _overlay.OpacityPct = 100 - (int)_numOverlayTransparency.Value;
         };
-        grpOverlay.Controls.Add(_numOverlayOpacity);
-        var lblPct = new Label { Text = "%", Location = new Point(836, 56), Size = new Size(24, 22), ForeColor = Color.FromArgb(50, 56, 68) };
+        grpOverlay.Controls.Add(_numOverlayTransparency);
+        var lblPct = new Label { Text = "%", Location = new Point(904, 56), Size = new Size(24, 24), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(50, 56, 68) };
         grpOverlay.Controls.Add(lblPct);
 
         var overlayHint2 = new Label
         {
-            Text = "Tamanho 100% cobre a tela inteira (igual às reações em 100%).\r\nOpacidade 100% = imagem sólida.",
-            Location = new Point(600, 96),
-            Size = new Size(340, 44),
+            Text = "Tamanho 100% cobre a tela inteira (igual às reações em 100%).\r\nTransparência 0% = imagem sólida; 90% = quase invisível.",
+            Location = new Point(636, 98),
+            Size = new Size(396, 64),
             ForeColor = Color.FromArgb(100, 106, 118)
         };
         grpOverlay.Controls.Add(overlayHint2);
 
         // Log + actions
-        var lblLog = new Label { Text = "Registro:", Location = new Point(18, 610), Size = new Size(200, 20), ForeColor = Color.FromArgb(50, 56, 68) };
+        var lblLog = new Label { Text = "Registro:", Location = new Point(20, 624), Size = new Size(200, 22), ForeColor = Color.FromArgb(50, 56, 68) };
         Controls.Add(lblLog);
 
-        _txtLog.Location = new Point(16, 632);
-        _txtLog.Size = new Size(790, 100);
+        _txtLog.Location = new Point(16, 648);
+        _txtLog.Size = new Size(860, 100);
         _txtLog.Multiline = true;
         _txtLog.ReadOnly = true;
         _txtLog.ScrollBars = ScrollBars.Vertical;
@@ -232,8 +275,8 @@ public sealed class MainForm : Form
         Controls.Add(_txtLog);
 
         _btnSave.Text = "Salvar e publicar no Git";
-        _btnSave.Location = new Point(822, 632);
-        _btnSave.Size = new Size(162, 50);
+        _btnSave.Location = new Point(892, 648);
+        _btnSave.Size = new Size(172, 52);
         _btnSave.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         _btnSave.BackColor = Color.FromArgb(22, 163, 74);
         _btnSave.ForeColor = Color.White;
@@ -245,11 +288,15 @@ public sealed class MainForm : Form
         Controls.Add(_btnSave);
 
         _btnReload.Text = "Recarregar do disco";
-        _btnReload.Location = new Point(822, 690);
-        _btnReload.Size = new Size(162, 42);
+        _btnReload.Location = new Point(892, 708);
+        _btnReload.Size = new Size(172, 40);
         _btnReload.UseVisualStyleBackColor = true;
         _btnReload.Click += (_, _) => ReloadFromDiskClicked();
         Controls.Add(_btnReload);
+
+        // Must be assigned after all controls exist: this is what makes WinForms
+        // scale the whole 96-DPI logical layout (and ClientSize) to the real DPI.
+        AutoScaleDimensions = new SizeF(96F, 96F);
     }
 
     // ------------------------------------------------------------- data load
@@ -281,7 +328,8 @@ public sealed class MainForm : Form
                     d.Label,
                     ReactionTypes.DisplayName(d.Type),
                     d.SizePct + "%",
-                    ReactionTypes.FormatDuration(d.DurationMs)
+                    ReactionTypes.FormatDuration(d.DurationMs),
+                    d.TransparencyPct + "%"
                 })
                 { Tag = _drafts[i] };
                 _list.Items.Add(item);
@@ -315,7 +363,7 @@ public sealed class MainForm : Form
     {
         var hasOverlay = _overlay is not null;
         _cboOverlaySize.Enabled = !_busy && hasOverlay;
-        _numOverlayOpacity.Enabled = !_busy && hasOverlay;
+        _numOverlayTransparency.Enabled = !_busy && hasOverlay;
         _btnRemoveOverlay.Enabled = !_busy && hasOverlay;
         _btnPickOverlay.Enabled = !_busy;
     }
@@ -330,7 +378,7 @@ public sealed class MainForm : Form
                 var ov = _overlay;
                 var idx = Array.FindIndex(SizeChoice.ForOverlay, s => s.Pct == ov.SizePct);
                 _cboOverlaySize.SelectedIndex = idx >= 0 ? idx : 0;
-                _numOverlayOpacity.Value = Math.Clamp(ov.OpacityPct, (int)_numOverlayOpacity.Minimum, (int)_numOverlayOpacity.Maximum);
+                _numOverlayTransparency.Value = Math.Clamp(100 - ov.OpacityPct, (int)_numOverlayTransparency.Minimum, (int)_numOverlayTransparency.Maximum);
 
                 string? srcPath = _newOverlaySource;
                 if (string.IsNullOrEmpty(srcPath))
@@ -349,7 +397,7 @@ public sealed class MainForm : Form
             else
             {
                 _cboOverlaySize.SelectedIndex = 0;
-                _numOverlayOpacity.Value = 100;
+                _numOverlayTransparency.Value = 0;
                 _lblOverlayFile.Text = "Nenhum overlay configurado.";
                 var old = _picOverlay.Image;
                 _picOverlay.Image = null;
@@ -376,7 +424,8 @@ public sealed class MainForm : Form
                 Label = "",
                 Type = ReactionTypes.ImageMp3,
                 SizePct = 100,
-                DurationMs = 5000
+                DurationMs = 5000,
+                TransparencyPct = ReactionTypes.DefaultTransparencyPct
             }
         };
         using var dlg = new ReactionEditDialog(draft, isNew: true, _repoRoot, label => Slug.Unique(Slug.FromLabel(label), used));

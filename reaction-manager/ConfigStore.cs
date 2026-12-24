@@ -86,6 +86,7 @@ public static class ConfigStore
             if (r.SizePct <= 0) r.SizePct = 100;
             r.SizePct = Math.Clamp(r.SizePct, 5, 100);
             if (r.DurationMs <= 0) r.DurationMs = ReactionTypes.DefaultDurationMs;
+            r.TransparencyPct = Math.Clamp(r.TransparencyPct, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
             if (r.ImageFadeMs is <= 0) r.ImageFadeMs = null;
             if (r.Image is not null) { r.Image.Path = (r.Image.Path ?? "").Replace('\\', '/'); r.Image.Mime ??= ""; }
             if (r.Video is not null) { r.Video.Path = (r.Video.Path ?? "").Replace('\\', '/'); r.Video.Mime ??= ""; }

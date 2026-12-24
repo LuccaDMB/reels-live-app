@@ -41,6 +41,7 @@ public sealed class ReactionEditDialog : Form
     private readonly ComboBox _cboType = new();
     private readonly ComboBox _cboSize = new();
     private readonly NumericUpDown _numDuration = new();
+    private readonly NumericUpDown _numTransparency = new();
     private readonly GroupBox _grpFiles = new();
     private readonly Label _lblImage = new();
     private readonly TextBox _txtImage = new();
@@ -81,6 +82,8 @@ public sealed class ReactionEditDialog : Form
         AutoEllipsis = true
     };
 
+    // Layout values are logical pixels at 96 DPI; WinForms scales them to the
+    // current monitor DPI via AutoScaleMode.Dpi.
     private void BuildUi()
     {
         Text = _isNew ? "Adicionar reação" : "Editar reação";
@@ -89,20 +92,20 @@ public sealed class ReactionEditDialog : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(640, 556);
-        AutoScaleMode = AutoScaleMode.Font;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(700, 648);
         Font = new Font("Segoe UI", 9.5f);
         BackColor = Color.FromArgb(248, 249, 251);
 
-        Controls.Add(MakeLabel("Nome da reação:", 20, 18, 112));
-        _txtName.Location = new Point(138, 16);
-        _txtName.Size = new Size(482, 27);
+        Controls.Add(MakeLabel("Nome da reação:", 20, 18, 120));
+        _txtName.Location = new Point(144, 16);
+        _txtName.Size = new Size(536, 28);
         _txtName.MaxLength = 80;
         Controls.Add(_txtName);
 
-        Controls.Add(MakeLabel("Tipo:", 20, 56, 112));
-        _cboType.Location = new Point(138, 53);
-        _cboType.Size = new Size(482, 27);
+        Controls.Add(MakeLabel("Tipo:", 20, 58, 120));
+        _cboType.Location = new Point(144, 55);
+        _cboType.Size = new Size(536, 28);
         _cboType.DropDownStyle = ComboBoxStyle.DropDownList;
         foreach (var t in ReactionTypes.All)
         {
@@ -111,46 +114,58 @@ public sealed class ReactionEditDialog : Form
         _cboType.SelectedIndexChanged += (_, _) => { if (!_loading) UpdateVisibility(); };
         Controls.Add(_cboType);
 
-        Controls.Add(MakeLabel("Tamanho:", 20, 94, 112));
-        _cboSize.Location = new Point(138, 91);
-        _cboSize.Size = new Size(220, 27);
+        Controls.Add(MakeLabel("Tamanho:", 20, 98, 120));
+        _cboSize.Location = new Point(144, 95);
+        _cboSize.Size = new Size(224, 28);
         _cboSize.DropDownStyle = ComboBoxStyle.DropDownList;
         foreach (var s in SizeChoice.ForReaction) _cboSize.Items.Add(s);
         Controls.Add(_cboSize);
-        var lblSizeHint = MakeLabel("100% = visual atual em tela cheia", 366, 93, 254);
+        var lblSizeHint = MakeLabel("100% = visual atual em tela cheia", 380, 97, 304);
         lblSizeHint.ForeColor = Color.FromArgb(100, 106, 118);
         Controls.Add(lblSizeHint);
 
-        Controls.Add(MakeLabel("Duração:", 20, 132, 112));
-        _numDuration.Location = new Point(138, 129);
-        _numDuration.Size = new Size(90, 27);
+        Controls.Add(MakeLabel("Duração:", 20, 138, 120));
+        _numDuration.Location = new Point(144, 135);
+        _numDuration.Size = new Size(96, 28);
         _numDuration.DecimalPlaces = 1;
         _numDuration.Minimum = 0.1m;
         _numDuration.Maximum = 600m;
         _numDuration.Increment = 0.5m;
         _numDuration.Value = 5.0m;
         Controls.Add(_numDuration);
-        var lblDurHint = MakeLabel("segundos (tempo máximo na tela)", 236, 131, 384);
+        var lblDurHint = MakeLabel("segundos (tempo máximo na tela)", 252, 137, 432);
         lblDurHint.ForeColor = Color.FromArgb(100, 106, 118);
         Controls.Add(lblDurHint);
 
+        Controls.Add(MakeLabel("Transparência (%):", 20, 178, 120));
+        _numTransparency.Location = new Point(144, 175);
+        _numTransparency.Size = new Size(96, 28);
+        _numTransparency.Minimum = ReactionTypes.MinTransparencyPct;
+        _numTransparency.Maximum = ReactionTypes.MaxTransparencyPct;
+        _numTransparency.Increment = 5;
+        _numTransparency.Value = ReactionTypes.DefaultTransparencyPct;
+        Controls.Add(_numTransparency);
+        var lblTransparencyHint = MakeLabel("0% = opaca · 60% = padrão (40% visível) · 90% = quase invisível", 252, 177, 432);
+        lblTransparencyHint.ForeColor = Color.FromArgb(100, 106, 118);
+        Controls.Add(lblTransparencyHint);
+
         _grpFiles.Text = "Arquivos da reação";
-        _grpFiles.Location = new Point(20, 172);
-        _grpFiles.Size = new Size(600, 256);
+        _grpFiles.Location = new Point(20, 214);
+        _grpFiles.Size = new Size(660, 260);
         _grpFiles.BackColor = Color.White;
         Controls.Add(_grpFiles);
 
         void AddRow(Label lbl, TextBox txt, Button btn, int y)
         {
             lbl.Location = new Point(14, y + 3);
-            lbl.Size = new Size(86, 24);
+            lbl.Size = new Size(92, 24);
             lbl.TextAlign = ContentAlignment.MiddleLeft;
-            txt.Location = new Point(104, y);
-            txt.Size = new Size(366, 25);
+            txt.Location = new Point(110, y);
+            txt.Size = new Size(404, 26);
             txt.ReadOnly = true;
             txt.BackColor = Color.White;
-            btn.Location = new Point(480, y - 1);
-            btn.Size = new Size(104, 28);
+            btn.Location = new Point(526, y - 1);
+            btn.Size = new Size(118, 30);
             btn.Text = "Escolher...";
             btn.UseVisualStyleBackColor = true;
             _grpFiles.Controls.Add(lbl);
@@ -162,15 +177,15 @@ public sealed class ReactionEditDialog : Form
         AddRow(_lblVideo, _txtVideo, _btnVideo, 64);
         AddRow(_lblAudio, _txtAudio, _btnAudio, 100);
 
-        _picPreview.Location = new Point(104, 138);
-        _picPreview.Size = new Size(180, 102);
+        _picPreview.Location = new Point(110, 140);
+        _picPreview.Size = new Size(188, 102);
         _picPreview.BorderStyle = BorderStyle.FixedSingle;
         _picPreview.SizeMode = PictureBoxSizeMode.Zoom;
         _picPreview.BackColor = Color.FromArgb(24, 26, 32);
         _grpFiles.Controls.Add(_picPreview);
 
-        _lblTypeDesc.Location = new Point(298, 140);
-        _lblTypeDesc.Size = new Size(286, 102);
+        _lblTypeDesc.Location = new Point(310, 142);
+        _lblTypeDesc.Size = new Size(334, 100);
         _lblTypeDesc.ForeColor = Color.FromArgb(70, 76, 88);
         _grpFiles.Controls.Add(_lblTypeDesc);
 
@@ -180,24 +195,25 @@ public sealed class ReactionEditDialog : Form
 
         var lblFoot = new Label
         {
-            Location = new Point(20, 436),
-            Size = new Size(600, 56),
+            Location = new Point(20, 484),
+            Size = new Size(660, 84),
             ForeColor = Color.FromArgb(100, 106, 118),
             Text = "A duração é o tempo máximo na tela: o MP3 é cortado nesse limite e some quando termina; " +
-                   "vídeos com som próprio terminam quando o vídeo acaba. As mídias aparecem com 40% de opacidade. " +
-                   "O ID é gerado a partir do nome (sem acentos) e os arquivos são copiados para extension-host/assets/reactions/."
+                   "vídeos com som próprio terminam quando o vídeo acaba. A transparência vale para a mídia da reação " +
+                   "(0% opaca, 60% padrão = 40% de opacidade, 90% quase invisível). " +
+                   "O ID vem do nome (sem acentos) e os arquivos são copiados para extension-host/assets/reactions/."
         };
         Controls.Add(lblFoot);
 
-        _btnOk.Location = new Point(374, 506);
-        _btnOk.Size = new Size(146, 34);
+        _btnOk.Location = new Point(418, 584);
+        _btnOk.Size = new Size(160, 36);
         _btnOk.Text = _isNew ? "Adicionar" : "Salvar";
         _btnOk.UseVisualStyleBackColor = true;
         _btnOk.Click += (_, _) => OnOk();
         Controls.Add(_btnOk);
 
-        _btnCancel.Location = new Point(530, 506);
-        _btnCancel.Size = new Size(90, 34);
+        _btnCancel.Location = new Point(590, 584);
+        _btnCancel.Size = new Size(90, 36);
         _btnCancel.Text = "Cancelar";
         _btnCancel.DialogResult = DialogResult.Cancel;
         _btnCancel.UseVisualStyleBackColor = true;
@@ -206,6 +222,10 @@ public sealed class ReactionEditDialog : Form
         AcceptButton = _btnOk;
         CancelButton = _btnCancel;
         FormClosed += (_, _) => _tips.Dispose();
+
+        // Must be assigned after all controls exist: this is what makes WinForms
+        // scale the whole 96-DPI logical layout (and ClientSize) to the real DPI.
+        AutoScaleDimensions = new SizeF(96F, 96F);
     }
 
     private void LoadDraft()
@@ -223,6 +243,8 @@ public sealed class ReactionEditDialog : Form
 
             var seconds = Math.Clamp(_draft.Def.DurationMs / 1000m, _numDuration.Minimum, _numDuration.Maximum);
             _numDuration.Value = Math.Round(seconds, 1);
+
+            _numTransparency.Value = Math.Clamp(_draft.Def.TransparencyPct, (int)_numTransparency.Minimum, (int)_numTransparency.Maximum);
         }
         finally
         {
@@ -255,7 +277,9 @@ public sealed class ReactionEditDialog : Form
         _lblImage.Visible = _txtImage.Visible = _btnImage.Visible = needImg;
         _lblImage.Text = type == ReactionTypes.Gif ? "GIF:" : "Imagem:";
         _lblVideo.Visible = _txtVideo.Visible = _btnVideo.Visible = needVid;
+        _lblVideo.Text = "Vídeo:";
         _lblAudio.Visible = _txtAudio.Visible = _btnAudio.Visible = needAud;
+        _lblAudio.Text = "Áudio:";
         _lblTypeDesc.Text = ReactionTypes.Description(type);
         UpdatePreview();
     }
@@ -433,6 +457,7 @@ public sealed class ReactionEditDialog : Form
         result.Def.Type = type;
         result.Def.SizePct = sizeOpt.Pct;
         result.Def.DurationMs = durationMs;
+        result.Def.TransparencyPct = (int)_numTransparency.Value;
         result.Def.ImageFadeMs = (type == ReactionTypes.ImageMp3 && _draft.Def.ImageFadeMs is > 0) ? _draft.Def.ImageFadeMs : null;
         result.NewImageSource = null;
         result.NewVideoSource = null;

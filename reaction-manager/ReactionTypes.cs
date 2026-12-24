@@ -17,6 +17,11 @@ public static class ReactionTypes
     public const int DefaultDurationMs = 3000;
     public const long MaxFileBytes = 85L * 1024 * 1024;
 
+    // 0 = fully opaque, 60 = legacy look (40% opacity), 90 = almost invisible.
+    public const int DefaultTransparencyPct = 60;
+    public const int MinTransparencyPct = 0;
+    public const int MaxTransparencyPct = 90;
+
     public static bool IsValid(string? type) => type is not null && Array.IndexOf(All, type) >= 0;
 
     public static bool NeedsImage(string? type) => type is Gif or Image or ImageMp3;

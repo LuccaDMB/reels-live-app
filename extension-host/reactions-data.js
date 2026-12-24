@@ -9,6 +9,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "type": "image-mp3",
       "sizePct": 100,
       "durationMs": 5000,
+      "transparencyPct": 60,
       "image": {
         "path": "assets/reactions/arthur-esvael.jpg",
         "mime": "image/jpeg"
@@ -24,6 +25,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "type": "video",
       "sizePct": 100,
       "durationMs": 2000,
+      "transparencyPct": 60,
       "video": {
         "path": "assets/reactions/show-de-bola.mp4",
         "mime": "video/mp4"
@@ -35,6 +37,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "type": "image-mp3",
       "sizePct": 100,
       "durationMs": 2000,
+      "transparencyPct": 60,
       "image": {
         "path": "assets/reactions/fica-caladinha.jpg",
         "mime": "image/jpeg"
@@ -50,6 +53,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "type": "image-mp3",
       "sizePct": 100,
       "durationMs": 8000,
+      "transparencyPct": 60,
       "imageFadeMs": 4000,
       "image": {
         "path": "assets/reactions/jade-alert.gif",
@@ -66,6 +70,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "type": "video",
       "sizePct": 100,
       "durationMs": 6000,
+      "transparencyPct": 60,
       "video": {
         "path": "assets/reactions/os-anoes-estao-com-alzheimer.mp4",
         "mime": "video/mp4"
@@ -77,6 +82,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "type": "image-mp3",
       "sizePct": 100,
       "durationMs": 5000,
+      "transparencyPct": 60,
       "image": {
         "path": "assets/reactions/tu-e-sarna.jpg",
         "mime": "image/jpeg"

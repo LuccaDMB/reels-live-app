@@ -18,6 +18,9 @@ public sealed class ReactionDef
     public int SizePct { get; set; } = 100;
     public int DurationMs { get; set; } = 3000;
 
+    // 0 = fully opaque, 60 = default (40% opacity, the legacy look), 90 = almost invisible.
+    public int TransparencyPct { get; set; } = ReactionTypes.DefaultTransparencyPct;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ImageFadeMs { get; set; }
 
@@ -37,6 +40,7 @@ public sealed class ReactionDef
         Type = Type,
         SizePct = SizePct,
         DurationMs = DurationMs,
+        TransparencyPct = TransparencyPct,
         ImageFadeMs = ImageFadeMs,
         Image = Image?.Clone(),
         Video = Video?.Clone(),

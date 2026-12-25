@@ -63,12 +63,15 @@
     const hasVideo = !!entry.video?.path;
     const hasAudio = !!entry.audio?.path;
     const transparencyPct = normalizeTransparencyPct(entry.transparencyPct);
+    const type = String(entry.type || (hasVideo ? 'video' : 'image'));
     REACTION_MEDIA[entry.id] = {
       kind: hasVideo ? 'video' : 'image',
-      type: String(entry.type || (hasVideo ? 'video' : 'image')),
+      type,
       videoPath: hasVideo ? entry.video.path : '',
       hasAudio,
-      mutedVideo: hasVideo && hasAudio,
+      // Muted-video reactions loop silently (with an optional MP3 from the
+      // offscreen engine); legacy video+audio entries get the same treatment.
+      mutedVideo: hasVideo && (type === 'muted-video-mp3' || hasAudio),
       sizePct: Math.min(100, Math.max(5, Number(entry.sizePct) || 100)),
       durationMs: Math.max(0, Number(entry.durationMs) || 0),
       transparencyPct,
@@ -432,9 +435,11 @@
           opacity: 1; visibility: visible;
           transition: opacity .45s ease, visibility 0s linear 0s;
         }
+        /* Stretch to the viewport borders: a 16:9 artwork on a non-16:9 browser
+           viewport must not leave side/top letterbox gaps (full bleed at 100%). */
         .global-overlay-img {
           width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;
-          object-fit: contain; display: block; background: transparent; border: 0; outline: none;
+          object-fit: fill; display: block; background: transparent; border: 0; outline: none;
           opacity: 1; pointer-events: none;
         }
       </style>

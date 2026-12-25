@@ -26,25 +26,31 @@ public static class ReactionTypes
 
     public static bool NeedsImage(string? type) => type is Gif or Image or ImageMp3;
     public static bool NeedsVideo(string? type) => type is Video or MutedVideoMp3;
-    public static bool NeedsAudio(string? type) => type is MutedVideoMp3 or ImageMp3;
 
-    public static string DisplayName(string? type) => type switch
+    // Image+MP3 always needs an audio file. Muted video may carry an optional MP3
+    // (without one it is a silent looping video).
+    public static bool NeedsAudio(string? type) => type is ImageMp3;
+    public static bool SupportsAudio(string? type) => type is MutedVideoMp3 or ImageMp3;
+
+    public static string DisplayName(string? type, bool hasAudio = true) => type switch
     {
         Video => "Vídeo",
         Gif => "GIF",
         Image => "Imagem",
-        MutedVideoMp3 => "Vídeo mudo + MP3",
+        MutedVideoMp3 => hasAudio ? "Vídeo mudo + MP3" : "Vídeo mudo",
         ImageMp3 => "Imagem + MP3",
         _ => type ?? "(desconhecido)"
     };
 
-    public static string Description(string? type) => type switch
+    public static string Description(string? type, bool hasAudio = true) => type switch
     {
         Video => "O vídeo toca uma vez com o próprio som; some quando termina ou no tempo máximo.",
         Gif => "GIF sem som; fica na tela até o tempo máximo configurado.",
         Image => "Imagem sem som; fica na tela até o tempo máximo configurado.",
-        MutedVideoMp3 => "Vídeo mudo em loop + MP3 em outro canal; some quando o MP3 termina ou no tempo máximo.",
-        ImageMp3 => "Imagem + MP3 em outro canal; some quando o MP3 termina ou no tempo máximo.",
+        MutedVideoMp3 => hasAudio
+            ? "Vídeo mudo em loop + MP3 em outro canal; some quando o MP3 termina ou no tempo máximo."
+            : "Vídeo mudo em loop (sem áudio); some no tempo máximo configurado.",
+        ImageMp3 => "Imagem ou GIF + MP3 em outro canal; some quando o MP3 termina ou no tempo máximo.",
         _ => ""
     };
 

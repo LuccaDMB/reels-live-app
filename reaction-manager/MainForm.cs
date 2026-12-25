@@ -18,6 +18,10 @@ public sealed class MainForm : Form
     private readonly Button _btnAdd = new();
     private readonly Button _btnEdit = new();
     private readonly Button _btnRemove = new();
+    private readonly Button _btnMoveFirst = new();
+    private readonly Button _btnMoveUp = new();
+    private readonly Button _btnMoveDown = new();
+    private readonly Button _btnMoveLast = new();
     private readonly PictureBox _picOverlay = new();
     private readonly Label _lblOverlayFile = new();
     private readonly Button _btnPickOverlay = new();
@@ -150,26 +154,54 @@ public sealed class MainForm : Form
         _list.DoubleClick += (_, _) => EditSelected();
         grpReactions.Controls.Add(_list);
 
-        void AddActionButton(Button b, string text, int y)
+        void AddActionButton(Button b, string text, int y, int height = 34)
         {
             b.Text = text;
             b.Location = new Point(880, y);
-            b.Size = new Size(152, 36);
+            b.Size = new Size(152, height);
             b.UseVisualStyleBackColor = true;
             grpReactions.Controls.Add(b);
         }
-        AddActionButton(_btnAdd, "Adicionar reação…", 28);
-        AddActionButton(_btnEdit, "Editar…", 72);
-        AddActionButton(_btnRemove, "Remover", 116);
+        AddActionButton(_btnAdd, "Adicionar reação…", 22);
+        AddActionButton(_btnEdit, "Editar…", 62);
+        AddActionButton(_btnRemove, "Remover", 102);
         _btnAdd.Click += (_, _) => AddReaction();
         _btnEdit.Click += (_, _) => EditSelected();
         _btnRemove.Click += (_, _) => RemoveSelected();
 
+        var lblOrder = new Label
+        {
+            Text = "Ordem:",
+            Location = new Point(880, 145),
+            Size = new Size(152, 20),
+            ForeColor = Color.FromArgb(50, 56, 68),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        grpReactions.Controls.Add(lblOrder);
+
+        void AddOrderButton(Button b, string text, int x, int y, int width, string tip)
+        {
+            b.Text = text;
+            b.Location = new Point(x, y);
+            b.Size = new Size(width, 31);
+            b.UseVisualStyleBackColor = true;
+            b.AccessibleDescription = tip;
+            grpReactions.Controls.Add(b);
+        }
+        AddOrderButton(_btnMoveFirst, "Primeiro", 880, 168, 74, "Mover a reação selecionada para a posição 1");
+        AddOrderButton(_btnMoveLast, "Último", 958, 168, 74, "Mover a reação selecionada para a última posição");
+        AddOrderButton(_btnMoveUp, "▲ Subir", 880, 203, 74, "Mover a reação selecionada uma posição para cima");
+        AddOrderButton(_btnMoveDown, "▼ Descer", 958, 203, 74, "Mover a reação selecionada uma posição para baixo");
+        _btnMoveFirst.Click += (_, _) => MoveSelectedFirst();
+        _btnMoveLast.Click += (_, _) => MoveSelectedLast();
+        _btnMoveUp.Click += (_, _) => MoveSelectedUp();
+        _btnMoveDown.Click += (_, _) => MoveSelectedDown();
+
         var reactionHint = new Label
         {
-            Text = "O número é a ordem nos menus. Duplo clique edita.\r\nTransparência: 60% = padrão (40% visível); 90% = quase invisível.",
-            Location = new Point(878, 162),
-            Size = new Size(154, 112),
+            Text = "O número é a ordem nos menus.",
+            Location = new Point(880, 238),
+            Size = new Size(152, 36),
             ForeColor = Color.FromArgb(100, 106, 118)
         };
         grpReactions.Controls.Add(reactionHint);
@@ -312,9 +344,9 @@ public sealed class MainForm : Form
         RefreshOverlayUi();
     }
 
-    private void RefreshList()
+    private void RefreshList(int? selectIndex = null)
     {
-        var keep = _list.SelectedIndices.Count > 0 ? _list.SelectedIndices[0] : -1;
+        var keep = selectIndex ?? (_list.SelectedIndices.Count > 0 ? _list.SelectedIndices[0] : -1);
         _list.BeginUpdate();
         try
         {
@@ -326,7 +358,7 @@ public sealed class MainForm : Form
                 {
                     (i + 1).ToString(CultureInfo.InvariantCulture),
                     d.Label,
-                    ReactionTypes.DisplayName(d.Type),
+                    ReactionTypes.DisplayName(d.Type, d.Audio is not null),
                     d.SizePct + "%",
                     ReactionTypes.FormatDuration(d.DurationMs),
                     d.TransparencyPct + "%"
@@ -353,11 +385,44 @@ public sealed class MainForm : Form
 
     private void UpdateReactionButtons()
     {
-        var hasSel = _list.SelectedIndices.Count > 0;
+        var idx = _list.SelectedIndices.Count > 0 ? _list.SelectedIndices[0] : -1;
+        var hasSel = idx >= 0 && idx < _drafts.Count;
         _btnAdd.Enabled = !_busy;
         _btnEdit.Enabled = !_busy && hasSel;
         _btnRemove.Enabled = !_busy && hasSel;
+        _btnMoveFirst.Enabled = !_busy && hasSel && idx > 0;
+        _btnMoveUp.Enabled = !_busy && hasSel && idx > 0;
+        _btnMoveDown.Enabled = !_busy && hasSel && idx < _drafts.Count - 1;
+        _btnMoveLast.Enabled = !_busy && hasSel && idx < _drafts.Count - 1;
     }
+
+    private void MoveSelectedTo(int targetIndex)
+    {
+        if (_busy || _list.SelectedIndices.Count == 0 || _drafts.Count == 0) return;
+        var index = _list.SelectedIndices[0];
+        if (index < 0 || index >= _drafts.Count) return;
+        targetIndex = Math.Clamp(targetIndex, 0, _drafts.Count - 1);
+        if (targetIndex == index) return;
+        var draft = _drafts[index];
+        _drafts.RemoveAt(index);
+        _drafts.Insert(targetIndex, draft);
+        RefreshList(targetIndex);
+        AppendLog($"Reação movida para a posição {targetIndex + 1}: {draft.Def.Label}");
+    }
+
+    private void MoveSelectedFirst() => MoveSelectedTo(0);
+
+    private void MoveSelectedUp()
+    {
+        if (_list.SelectedIndices.Count > 0) MoveSelectedTo(_list.SelectedIndices[0] - 1);
+    }
+
+    private void MoveSelectedDown()
+    {
+        if (_list.SelectedIndices.Count > 0) MoveSelectedTo(_list.SelectedIndices[0] + 1);
+    }
+
+    private void MoveSelectedLast() => MoveSelectedTo(_drafts.Count - 1);
 
     private void UpdateOverlayEnabled()
     {
@@ -584,6 +649,8 @@ public sealed class MainForm : Form
             if (ReactionTypes.NeedsImage(def.Type)) RequireMedia(def.Image, "uma imagem");
             if (ReactionTypes.NeedsVideo(def.Type)) RequireMedia(def.Video, "um vídeo");
             if (ReactionTypes.NeedsAudio(def.Type)) RequireMedia(def.Audio, "um áudio MP3");
+            // Muted video may optionally carry an MP3 (silent looping video when absent).
+            if (ReactionTypes.SupportsAudio(def.Type) && def.Audio is not null) RequireMedia(def.Audio, "um áudio MP3");
 
             void AddPending(string? source, string? rel)
             {

@@ -30,7 +30,6 @@ for (const entry of Array.isArray(REACTION_CONFIG.reactions) ? REACTION_CONFIG.r
   const audioDurationMs = Number(entry.audioDurationMs ?? entry.durationMs);
   REACTION_ASSETS[entry.id] = {
     label: String(entry.label || entry.id),
-    type: entry.type || (entry.video ? 'video' : 'image'),
     image: entry.image?.path ? { path: entry.image.path, mime: entry.image.mime || 'image/png' } : null,
     video: entry.video?.path ? { path: entry.video.path, mime: entry.video.mime || 'video/mp4' } : null,
     audio: entry.audio?.path || null,

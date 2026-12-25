@@ -13,7 +13,6 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "arthur",
       "label": "arthur esvael",
-      "type": "image-mp3",
       "sizePct": 100,
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
@@ -30,7 +29,6 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "showdebola",
       "label": "show de bola",
-      "type": "video",
       "sizePct": 100,
       "visualDurationMs": 2000,
       "audioDurationMs": 2000,
@@ -43,7 +41,6 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "ficacaladinha",
       "label": "fica caladinha",
-      "type": "image-mp3",
       "sizePct": 100,
       "visualDurationMs": 2000,
       "audioDurationMs": 2000,
@@ -60,7 +57,6 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "jadealert",
       "label": "jade alert",
-      "type": "image-mp3",
       "sizePct": 100,
       "visualDurationMs": 4000,
       "audioDurationMs": 8000,
@@ -77,7 +73,6 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "anoes",
       "label": "os anões estão com alzheimer",
-      "type": "video",
       "sizePct": 100,
       "visualDurationMs": 6000,
       "audioDurationMs": 6000,
@@ -90,7 +85,6 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "tuesarna",
       "label": "tu é sarna",
-      "type": "image-mp3",
       "sizePct": 100,
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
@@ -107,7 +101,6 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "don-t-you-feel-jolly",
       "label": "don't you feel jolly?",
-      "type": "video",
       "sizePct": 75,
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,

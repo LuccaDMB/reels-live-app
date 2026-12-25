@@ -147,7 +147,7 @@ public sealed class MainForm : Form
         _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
         _list.Columns.Add("#", 36);
         _list.Columns.Add("Reação", 244);
-        _list.Columns.Add("Tipo", 146);
+        _list.Columns.Add("Mídia", 146);
         _list.Columns.Add("Tamanho", 70);
         _list.Columns.Add("Dur. imagem/vídeo", 122);
         _list.Columns.Add("Dur. áudio", 90);
@@ -360,7 +360,7 @@ public sealed class MainForm : Form
                 {
                     (i + 1).ToString(CultureInfo.InvariantCulture),
                     d.Label,
-                    ReactionTypes.DisplayName(d.Type, d.Audio is not null),
+                    ReactionTypes.DisplayName(d.Audio is not null),
                     d.SizePct + "%",
                     ReactionTypes.FormatDuration(d.VisualDurationMs),
                     ReactionTypes.FormatDuration(d.AudioDurationMs),
@@ -490,14 +490,13 @@ public sealed class MainForm : Form
             Def = new ReactionDef
             {
                 Label = "",
-                Type = ReactionTypes.ImageMp3,
                 SizePct = 100,
                 VisualDurationMs = ReactionTypes.DefaultVisualDurationMs,
                 AudioDurationMs = ReactionTypes.DefaultAudioDurationMs,
                 TransparencyPct = ReactionTypes.DefaultTransparencyPct
             }
         };
-        using var dlg = new ReactionEditDialog(draft, isNew: true, _repoRoot, label => Slug.Unique(Slug.FromLabel(label), used));
+        using var dlg = new ReactionEditDialog(draft, isNew: true, _repoRoot, label => Slug.Unique(Slug.FromLabel(label), used), _overlay, _newOverlaySource);
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultDraft is null) return;
         _drafts.Add(dlg.ResultDraft);
         RefreshList();
@@ -518,7 +517,7 @@ public sealed class MainForm : Form
         if (draft is null) return;
         var index = _drafts.IndexOf(draft);
         if (index < 0) return;
-        using var dlg = new ReactionEditDialog(draft, isNew: false, _repoRoot, _ => draft.Def.Id);
+        using var dlg = new ReactionEditDialog(draft, isNew: false, _repoRoot, _ => draft.Def.Id, _overlay, _newOverlaySource);
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultDraft is null) return;
         _drafts[index] = dlg.ResultDraft;
         RefreshList();
@@ -637,8 +636,6 @@ public sealed class MainForm : Form
                 throw new InvalidOperationException($"ID vazio ou duplicado na reação {i + 1}.");
             if (string.IsNullOrWhiteSpace(def.Label))
                 throw new InvalidOperationException($"A reação {i + 1} está sem nome.");
-            if (!ReactionTypes.IsValid(def.Type))
-                throw new InvalidOperationException($"Tipo inválido na reação \"{def.Label}\".");
             if (def.VisualDurationMs <= 0)
                 throw new InvalidOperationException($"Duração imagem/vídeo inválida na reação \"{def.Label}\".");
             if (def.AudioDurationMs <= 0)
@@ -652,11 +649,13 @@ public sealed class MainForm : Form
                     throw new InvalidOperationException($"A reação \"{def.Label}\" precisa de {what}.");
                 RequireReactionAssetPath(media.Path, $"reação \"{def.Label}\"");
             }
-            if (ReactionTypes.NeedsImage(def.Type)) RequireMedia(def.Image, "uma imagem");
-            if (ReactionTypes.NeedsVideo(def.Type)) RequireMedia(def.Video, "um vídeo");
-            if (ReactionTypes.NeedsAudio(def.Type)) RequireMedia(def.Audio, "um áudio MP3");
-            // Muted video may optionally carry an MP3 (silent looping video when absent).
-            if (ReactionTypes.SupportsAudio(def.Type) && def.Audio is not null) RequireMedia(def.Audio, "um áudio MP3");
+            if (def.Image is not null && def.Video is not null)
+                throw new InvalidOperationException($"A reação \"{def.Label}\" tem imagem e vídeo ao mesmo tempo; escolha só um.");
+            var visual = def.Video ?? def.Image
+                ?? throw new InvalidOperationException($"A reação \"{def.Label}\" precisa de uma imagem ou de um vídeo.");
+            RequireMedia(visual, "uma imagem ou um vídeo");
+            // MP3 is optional for both images/GIFs and videos.
+            if (def.Audio is not null) RequireMedia(def.Audio, "um áudio MP3");
 
             void AddPending(string? source, string? rel)
             {

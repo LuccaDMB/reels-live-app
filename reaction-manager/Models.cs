@@ -17,7 +17,6 @@ public sealed class ReactionDef
 
     public string Id { get; set; } = "";
     public string Label { get; set; } = "";
-    public string Type { get; set; } = "";
     public int SizePct { get; set; } = 100;
 
     // How long the image/GIF/video stays on screen (overlay included), default 5 s.
@@ -61,7 +60,6 @@ public sealed class ReactionDef
     {
         Id = Id,
         Label = Label,
-        Type = Type,
         SizePct = SizePct,
         VisualDurationMs = VisualDurationMs,
         AudioDurationMs = AudioDurationMs,

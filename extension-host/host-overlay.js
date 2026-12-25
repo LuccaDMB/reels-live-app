@@ -69,7 +69,6 @@
     const hasVideo = !!entry.video?.path;
     const hasAudio = !!entry.audio?.path;
     const transparencyPct = normalizeTransparencyPct(entry.transparencyPct);
-    const type = String(entry.type || (hasVideo ? 'video' : 'image'));
     // Legacy: durationMs was the max runtime/audio cap and imageFadeMs an early
     // image-only fade (jade alert). New configs carry visualDurationMs/audioDurationMs.
     const legacyDurationMs = positiveMs(entry.durationMs);
@@ -78,12 +77,11 @@
     const audioDurationMs = positiveMs(entry.audioDurationMs) || legacyDurationMs || DEFAULT_REACTION_MS;
     REACTION_MEDIA[entry.id] = {
       kind: hasVideo ? 'video' : 'image',
-      type,
       videoPath: hasVideo ? entry.video.path : '',
       hasAudio,
-      // Muted-video reactions loop silently (with an optional MP3 from the
-      // offscreen engine); legacy video+audio entries get the same treatment.
-      mutedVideo: hasVideo && (type === 'muted-video-mp3' || hasAudio),
+      // Video + MP3 loops the video muted; a video without MP3 plays its own
+      // sound. `type === 'muted-video-mp3'` keeps old configs playing muted.
+      mutedVideo: hasVideo && (hasAudio || entry.type === 'muted-video-mp3'),
       sizePct: Math.min(100, Math.max(5, Number(entry.sizePct) || 100)),
       visualDurationMs,
       audioDurationMs,

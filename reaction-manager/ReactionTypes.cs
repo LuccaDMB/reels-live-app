@@ -5,14 +5,6 @@ namespace ReactionManager;
 
 public static class ReactionTypes
 {
-    public const string Video = "video";
-    public const string Gif = "gif";
-    public const string Image = "image";
-    public const string MutedVideoMp3 = "muted-video-mp3";
-    public const string ImageMp3 = "image-mp3";
-
-    public static readonly string[] All = { Video, Gif, Image, MutedVideoMp3, ImageMp3 };
-
     // Defaults for the separate image/video and audio durations (5 s each).
     public const int DefaultVisualDurationMs = 5000;
     public const int DefaultAudioDurationMs = 5000;
@@ -23,41 +15,23 @@ public static class ReactionTypes
     public const int MinTransparencyPct = 0;
     public const int MaxTransparencyPct = 90;
 
-    public static bool IsValid(string? type) => type is not null && Array.IndexOf(All, type) >= 0;
+    // A reaction is just an image/GIF/video ("Imagem/Vídeo") with an optional MP3.
+    public static string DisplayName(bool hasAudio) => hasAudio ? "Imagem/Vídeo + MP3" : "Imagem/Vídeo";
 
-    public static bool NeedsImage(string? type) => type is Gif or Image or ImageMp3;
-    public static bool NeedsVideo(string? type) => type is Video or MutedVideoMp3;
-
-    // Image+MP3 always needs an audio file. Muted video may carry an optional MP3
-    // (without one it is a silent looping video).
-    public static bool NeedsAudio(string? type) => type is ImageMp3;
-    public static bool SupportsAudio(string? type) => type is MutedVideoMp3 or ImageMp3;
-
-    public static string DisplayName(string? type, bool hasAudio = true) => type switch
+    public static string Description(bool hasVideo, bool hasAudio)
     {
-        Video => "Vídeo",
-        Gif => "GIF",
-        Image => "Imagem",
-        MutedVideoMp3 => hasAudio ? "Vídeo mudo + MP3" : "Vídeo mudo",
-        ImageMp3 => "Imagem + MP3",
-        _ => type ?? "(desconhecido)"
-    };
-
-    public static string Description(string? type, bool hasAudio = true) => type switch
-    {
-        Video => "O vídeo toca uma vez com o próprio som; some quando termina ou no fim da duração imagem/vídeo.",
-        Gif => "GIF sem som; fica na tela até a duração imagem/vídeo.",
-        Image => "Imagem sem som; fica na tela até a duração imagem/vídeo.",
-        MutedVideoMp3 => hasAudio
-            ? "Vídeo mudo em loop até a duração imagem/vídeo + MP3 em outro canal até a duração áudio."
-            : "Vídeo mudo em loop (sem áudio); some no fim da duração imagem/vídeo.",
-        ImageMp3 => "Imagem ou GIF + MP3 em outro canal; cada um respeita sua duração (imagem/vídeo e áudio).",
-        _ => ""
-    };
+        if (hasVideo && hasAudio)
+            return "O vídeo toca em loop sem o som próprio e o MP3 toca junto; o vídeo (e o overlay) fica na tela até a duração imagem/vídeo e o MP3 toca até a duração áudio.";
+        if (hasVideo)
+            return "O vídeo toca com o próprio som e some quando termina ou no fim da duração imagem/vídeo.";
+        if (hasAudio)
+            return "A imagem ou GIF fica na tela (junto com o overlay) até a duração imagem/vídeo; o MP3 toca até a duração áudio e pode continuar depois.";
+        return "A imagem ou GIF fica na tela (junto com o overlay) até a duração imagem/vídeo.";
+    }
 
     public static string? MimeFor(string filePath)
     {
-        var ext = System.IO.Path.GetExtension(filePath).ToLowerInvariant();
+        var ext = Path.GetExtension(filePath).ToLowerInvariant();
         return ext switch
         {
             ".mp4" => "video/mp4",
@@ -80,24 +54,23 @@ public static class ReactionTypes
 
     public static bool IsImageFile(string path)
     {
-        var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+        var ext = Path.GetExtension(path).ToLowerInvariant();
         return ext is ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp";
     }
+
+    public static bool IsVideoFile(string path)
+    {
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        return ext is ".mp4" or ".webm" or ".mov" or ".m4v";
+    }
+
+    public static bool IsMp3File(string path) =>
+        Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase);
 
     public static string FormatDuration(int durationMs)
     {
         var seconds = durationMs / 1000.0;
         return seconds.ToString("0.##", new CultureInfo("pt-BR")) + " s";
-    }
-
-    public static string TypeFromMedia(string? currentType, MediaRef? image, MediaRef? video, MediaRef? audio)
-    {
-        if (IsValid(currentType)) return currentType!;
-        if (video is not null && audio is not null) return MutedVideoMp3;
-        if (video is not null) return Video;
-        if (image is not null && audio is not null) return ImageMp3;
-        if (image is not null && System.IO.Path.GetExtension(image.Path).Equals(".gif", StringComparison.OrdinalIgnoreCase)) return Gif;
-        return Image;
     }
 }
 

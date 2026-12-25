@@ -96,7 +96,6 @@ public static class ConfigStore
     {
         r.Id = (r.Id ?? "").Trim();
         r.Label = (r.Label ?? "").Trim();
-        r.Type = ReactionTypes.TypeFromMedia(r.Type, r.Image, r.Video, r.Audio);
         if (r.SizePct <= 0) r.SizePct = 100;
         r.SizePct = Math.Clamp(r.SizePct, 5, 100);
 

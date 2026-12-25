@@ -1,0 +1,563 @@
+using System.Diagnostics;
+using System.Net;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace ReactionManager;
+
+/// <summary>Everything needed to replay one reaction in the browser preview window.</summary>
+public sealed class PreviewSpec
+{
+    public string Label { get; set; } = "";
+    public string? VisualPath { get; set; }
+    public string? AudioPath { get; set; }
+    public int VisualDurationMs { get; set; } = ReactionTypes.DefaultVisualDurationMs;
+    public int AudioDurationMs { get; set; } = ReactionTypes.DefaultAudioDurationMs;
+    public int SizePct { get; set; } = 100;
+    public int TransparencyPct { get; set; } = ReactionTypes.DefaultTransparencyPct;
+    public string? OverlayPath { get; set; }
+    public int OverlaySizePct { get; set; } = 100;
+    public int OverlayOpacityPct { get; set; } = 100;
+
+    public bool HasVisual => !string.IsNullOrWhiteSpace(VisualPath);
+    public bool HasVideo => HasVisual && ReactionTypes.IsVideoFile(VisualPath!);
+    public bool HasAudio => !string.IsNullOrWhiteSpace(AudioPath);
+    public bool HasOverlay => !string.IsNullOrWhiteSpace(OverlayPath);
+
+    public int EffectiveVisualMs => VisualDurationMs > 0 ? VisualDurationMs : ReactionTypes.DefaultVisualDurationMs;
+    public int EffectiveAudioMs => AudioDurationMs > 0 ? AudioDurationMs : ReactionTypes.DefaultAudioDurationMs;
+    public int EffectiveSizePct => Math.Clamp(SizePct, 5, 100);
+    public int EffectiveTransparencyPct => Math.Clamp(TransparencyPct, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
+    public int EffectiveOverlaySizePct => Math.Clamp(OverlaySizePct, 5, 100);
+    public int EffectiveOverlayOpacityPct => Math.Clamp(OverlayOpacityPct, 1, 100);
+}
+
+/// <summary>
+/// Builds the self-contained HTML preview (same visual/overlay/timing rules as
+/// host-overlay.js) and opens it in an Edge app window (or the default browser).
+/// </summary>
+public static class ReactionPreview
+{
+    public const string AutoplayFlag = "--autoplay-policy=no-user-gesture-required";
+
+    public static string PreviewDir => Path.Combine(Path.GetTempPath(), "ReelsLivePreview");
+
+    public static string FileUrl(string path) => new Uri(Path.GetFullPath(path)).AbsoluteUri;
+
+    public static string BuildHtml(PreviewSpec spec)
+    {
+        var label = string.IsNullOrWhiteSpace(spec.Label) ? "Reação" : spec.Label.Trim();
+        var hasAudio = spec.HasAudio;
+        var json = JsonSerializer.Serialize(new
+        {
+            label,
+            visualUrl = spec.HasVisual ? FileUrl(spec.VisualPath!) : "",
+            isVideo = spec.HasVideo,
+            audioUrl = hasAudio ? FileUrl(spec.AudioPath!) : "",
+            overlayUrl = spec.HasOverlay ? FileUrl(spec.OverlayPath!) : "",
+            visualMs = spec.EffectiveVisualMs,
+            audioMs = spec.EffectiveAudioMs,
+            sizePct = spec.EffectiveSizePct,
+            opacity = (100 - spec.EffectiveTransparencyPct) / 100.0,
+            overlaySizePct = spec.EffectiveOverlaySizePct,
+            overlayOpacity = spec.EffectiveOverlayOpacityPct / 100.0,
+            displayName = ReactionTypes.DisplayName(hasAudio),
+            hasAudio
+        }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.Default });
+
+        var summary = "Imagem/Vídeo " + ReactionTypes.FormatDuration(spec.EffectiveVisualMs) +
+                      (hasAudio ? " · MP3 " + ReactionTypes.FormatDuration(spec.EffectiveAudioMs) : " · sem MP3") +
+                      (spec.HasOverlay ? " · overlay " + spec.EffectiveOverlaySizePct + "%" : " · sem overlay");
+
+        return HtmlTemplate
+            .Replace("__TITLE__", WebUtility.HtmlEncode("Pré-visualização — " + label))
+            .Replace("__LABEL__", WebUtility.HtmlEncode(label))
+            .Replace("__DISPLAY__", WebUtility.HtmlEncode(ReactionTypes.DisplayName(hasAudio)))
+            .Replace("__SUMMARY__", WebUtility.HtmlEncode(summary))
+            .Replace("__CFG_JSON__", json);
+    }
+
+    public static string? FindEdge()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application", "msedge.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Edge", "Application", "msedge.exe")
+        };
+        return candidates.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p));
+    }
+
+    public static string BuildEdgeArguments(string htmlUrl, string profileDir, int width = 1280, int height = 800) =>
+        $"--app=\"{htmlUrl}\" --user-data-dir=\"{profileDir}\" {AutoplayFlag} --allow-file-access-from-files " +
+        $"--no-first-run --no-default-browser-check --disable-features=Translate --window-size={width},{height}";
+
+    public static string WriteTempHtml(PreviewSpec spec, string? previewDir = null)
+    {
+        var dir = previewDir ?? PreviewDir;
+        Directory.CreateDirectory(dir);
+        try
+        {
+            foreach (var old in Directory.GetFiles(dir, "preview-*.html"))
+            {
+                if (File.Exists(old) && File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-2))
+                {
+                    try { File.Delete(old); } catch { }
+                }
+            }
+        }
+        catch { }
+
+        var safe = Slug.FromLabel(spec.Label ?? "");
+        var path = Path.Combine(dir, $"preview-{safe}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.html");
+        File.WriteAllText(path, BuildHtml(spec), new UTF8Encoding(false));
+        return path;
+    }
+
+    /// <summary>Opens the preview window. Returns the generated HTML path.</summary>
+    public static string Open(PreviewSpec spec, Action<string>? log = null)
+    {
+        var htmlPath = WriteTempHtml(spec);
+        var url = new Uri(htmlPath).AbsoluteUri;
+        var edge = FindEdge();
+        if (edge is not null)
+        {
+            try
+            {
+                var profileDir = Path.Combine(PreviewDir, "edge-profile");
+                Directory.CreateDirectory(profileDir);
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = edge,
+                    Arguments = BuildEdgeArguments(url, profileDir),
+                    UseShellExecute = false
+                });
+                log?.Invoke("Pré-visualização aberta no Edge.");
+                return htmlPath;
+            }
+            catch (Exception ex)
+            {
+                log?.Invoke("Não foi possível abrir o Edge para a pré-visualização: " + ex.Message);
+            }
+        }
+        Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        log?.Invoke("Pré-visualização aberta no navegador padrão.");
+        return htmlPath;
+    }
+
+    private const string HtmlTemplate = """
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: #e5e7eb;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(56, 189, 248, .12), transparent 45%),
+      radial-gradient(circle at 80% 75%, rgba(168, 85, 247, .12), transparent 45%),
+      #0b0d12;
+  }
+  /* Same fade layers as extension-host/host-overlay.js. */
+  .react-layer {
+    position: fixed; inset: 0; z-index: 60;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none; background: transparent;
+    opacity: 0; visibility: hidden;
+    transition: opacity .45s ease, visibility 0s linear .45s;
+  }
+  .react-layer.on {
+    opacity: 1; visibility: visible;
+    transition: opacity .45s ease, visibility 0s linear 0s;
+  }
+  .react-media {
+    width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;
+    object-fit: contain; display: none; opacity: 0.4;
+    background: transparent; border: 0; outline: none;
+    transition: opacity .45s ease;
+  }
+  .global-overlay {
+    position: fixed; inset: 0; z-index: 70;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none; background: transparent;
+    opacity: 0; visibility: hidden;
+    transition: opacity .45s ease, visibility 0s linear .45s;
+  }
+  .global-overlay.on {
+    opacity: 1; visibility: visible;
+    transition: opacity .45s ease, visibility 0s linear 0s;
+  }
+  .global-overlay-img {
+    width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;
+    object-fit: fill; display: block; background: transparent; border: 0; outline: none;
+    opacity: 1; pointer-events: none;
+  }
+  .pv-bar {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    z-index: 90; display: flex; align-items: center; gap: 10px;
+    max-width: calc(100vw - 32px);
+    padding: 8px 12px; border-radius: 999px;
+    background: rgba(15, 18, 26, .82); border: 1px solid rgba(255, 255, 255, .14);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .45);
+    opacity: .6; transition: opacity .2s ease;
+    font-size: 13px; user-select: none;
+  }
+  .pv-bar:hover, .pv-bar:focus-within { opacity: 1; }
+  .pv-title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
+  .pv-status { color: #a7b0c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32vw; }
+  .pv-btn {
+    appearance: none; border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px;
+    background: rgba(255, 255, 255, .08); color: #f8fafc;
+    font: inherit; font-weight: 600; padding: 6px 12px; cursor: pointer; white-space: nowrap;
+  }
+  .pv-btn:hover { background: rgba(255, 255, 255, .18); }
+  .pv-btn.primary { background: #facc15; border-color: #facc15; color: #111827; }
+  .pv-btn.primary:hover { background: #fde047; }
+  .pv-tap {
+    position: fixed; inset: 0; z-index: 95; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(8, 10, 16, .72); cursor: pointer; border: 0; color: #f8fafc;
+    font: inherit; font-size: 20px; font-weight: 700;
+  }
+  .pv-tap.on { display: flex; }
+</style>
+</head>
+<body>
+  <div class="react-layer" id="reactLayer">
+    <img class="react-media" id="reactImg" alt="">
+    <video class="react-media" id="reactVideo" playsinline preload="auto"></video>
+  </div>
+  <div class="global-overlay" id="globalOverlay">
+    <img class="global-overlay-img" id="globalOverlayImg" alt="">
+  </div>
+  <div class="pv-bar" id="pvBar">
+    <span class="pv-title" id="pvTitle">__LABEL__ — __DISPLAY__</span>
+    <span class="pv-status" id="pvStatus">__SUMMARY__</span>
+    <button type="button" class="pv-btn primary" id="btnReplay">↻ Repetir</button>
+    <button type="button" class="pv-btn" id="btnClose">✕ Fechar</button>
+  </div>
+  <button type="button" class="pv-tap" id="pvTapStart">▶ Clique para reproduzir a pré-visualização</button>
+  <script>
+  (function () {
+    'use strict';
+    const CFG = __CFG_JSON__;
+    const DEFAULT_MS = 5000;
+    const layer = document.getElementById('reactLayer');
+    const img = document.getElementById('reactImg');
+    const video = document.getElementById('reactVideo');
+    const overlay = document.getElementById('globalOverlay');
+    const overlayImg = document.getElementById('globalOverlayImg');
+    const statusEl = document.getElementById('pvStatus');
+    const tapStart = document.getElementById('pvTapStart');
+
+    let active = false;
+    let hiding = false;
+    let visualActive = false;
+    let audioPending = false;
+    let seq = 0;
+    let visualTimer = null;
+    let safetyTimer = null;
+    let cleanupTimer = null;
+    let audioTimer = null;
+    let audioEl = null;
+
+    function setStatus(text) { if (statusEl) statusEl.textContent = text || ''; }
+
+    function clearTimers() {
+      clearTimeout(visualTimer); visualTimer = null;
+      clearTimeout(safetyTimer); safetyTimer = null;
+      clearTimeout(cleanupTimer); cleanupTimer = null;
+      clearTimeout(audioTimer); audioTimer = null;
+    }
+
+    function stopVideo() {
+      try {
+        video.onended = null;
+        video.onerror = null;
+        video.pause();
+        video.loop = false;
+        video.removeAttribute('src');
+        video.load();
+      } catch (e) {}
+    }
+
+    function stopAudio() {
+      const el = audioEl;
+      audioEl = null;
+      if (!el) return;
+      try {
+        el.onended = null;
+        el.onerror = null;
+        el.pause();
+        el.currentTime = 0;
+        el.removeAttribute('src');
+        el.load();
+      } catch (e) {}
+    }
+
+    function applySize() {
+      const w = CFG.sizePct + 'vw';
+      const h = CFG.sizePct + 'vh';
+      [img, video].forEach(function (el) {
+        el.style.width = w; el.style.height = h;
+        el.style.maxWidth = w; el.style.maxHeight = h;
+      });
+    }
+
+    function applyOpacity() {
+      const v = String(CFG.opacity);
+      img.style.opacity = v;
+      video.style.opacity = v;
+    }
+
+    function applyOverlayStyle() {
+      if (!CFG.overlayUrl) return;
+      const w = CFG.overlaySizePct + 'vw';
+      const h = CFG.overlaySizePct + 'vh';
+      overlayImg.style.width = w; overlayImg.style.height = h;
+      overlayImg.style.maxWidth = w; overlayImg.style.maxHeight = h;
+      overlayImg.style.opacity = String(CFG.overlayOpacity);
+    }
+
+    // The overlay follows the reaction visual: on while the visual is on screen,
+    // off together with it when the visual duration ends.
+    function syncOverlay() {
+      if (!CFG.overlayUrl) { overlay.classList.remove('on'); return; }
+      const on = active && visualActive && !hiding;
+      if (on) {
+        applyOverlayStyle();
+        if (overlayImg.dataset.src !== CFG.overlayUrl) {
+          overlayImg.dataset.src = CFG.overlayUrl;
+          overlayImg.src = CFG.overlayUrl;
+        }
+      }
+      overlay.classList.toggle('on', on);
+    }
+
+    function cleanupVisual() {
+      stopVideo();
+      img.onerror = null;
+      img.style.display = 'none';
+      img.style.opacity = '';
+      img.removeAttribute('src');
+      video.style.display = 'none';
+      video.style.opacity = '';
+    }
+
+    function endPreview() {
+      if (!active || hiding) return;
+      hiding = true;
+      visualActive = false;
+      audioPending = false;
+      layer.classList.remove('on');
+      clearTimeout(visualTimer); visualTimer = null;
+      clearTimeout(safetyTimer); safetyTimer = null;
+      clearTimeout(cleanupTimer); cleanupTimer = null;
+      clearTimeout(audioTimer); audioTimer = null;
+      stopAudio();
+      syncOverlay();
+      const mySeq = seq;
+      cleanupTimer = setTimeout(function () {
+        cleanupTimer = null;
+        if (seq !== mySeq) return;
+        hiding = false;
+        active = false;
+        visualActive = false;
+        audioPending = false;
+        cleanupVisual();
+        syncOverlay();
+        setStatus('Fim — clique em Repetir para ver de novo.');
+      }, 520);
+    }
+
+    function finishVisual() {
+      if (!active || !visualActive) return;
+      visualActive = false;
+      clearTimeout(visualTimer); visualTimer = null;
+      layer.classList.remove('on');
+      try { video.pause(); video.muted = true; } catch (e) {}
+      syncOverlay();
+      if (!audioPending) { endPreview(); return; }
+      setStatus('Imagem/vídeo e overlay sumiram; o MP3 continua até a duração áudio…');
+      const mySeq = seq;
+      clearTimeout(cleanupTimer);
+      cleanupTimer = setTimeout(function () {
+        cleanupTimer = null;
+        if (seq !== mySeq || !active || visualActive) return;
+        cleanupVisual();
+        syncOverlay();
+      }, 520);
+    }
+
+    function finishAudio(mySeq) {
+      if (mySeq != null && mySeq !== seq) return;
+      if (!active) return;
+      audioPending = false;
+      clearTimeout(audioTimer); audioTimer = null;
+      clearTimeout(safetyTimer); safetyTimer = null;
+      if (!visualActive) endPreview();
+      else setStatus('MP3 terminou; a imagem/vídeo continua até a duração imagem/vídeo.');
+    }
+
+    function showTapStart() {
+      seq++;
+      clearTimers();
+      active = false;
+      hiding = false;
+      visualActive = false;
+      audioPending = false;
+      layer.classList.remove('on');
+      syncOverlay();
+      stopAudio();
+      cleanupVisual();
+      tapStart.classList.add('on');
+      setStatus('Reprodução automática bloqueada pelo navegador.');
+    }
+
+    function startVideo(mySeq) {
+      // A video with an MP3 loops muted while the MP3 plays; without an MP3 the
+      // video plays once with its own sound.
+      const muted = !!CFG.hasAudio;
+      const loop = !!CFG.hasAudio;
+      video.onended = function () {
+        if (!loop && seq === mySeq && active && visualActive) finishVisual();
+      };
+      video.onerror = function () {
+        if (seq === mySeq && active && visualActive) {
+          setStatus('Não foi possível carregar o vídeo.');
+          endPreview();
+        }
+      };
+      try {
+        video.loop = loop;
+        video.muted = muted;
+        video.src = CFG.visualUrl;
+        video.currentTime = 0;
+        const p = video.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(function () {
+            if (seq !== mySeq || !active) return;
+            if (!muted) showTapStart();
+          });
+        }
+      } catch (e) {
+        if (seq === mySeq && active) showTapStart();
+      }
+    }
+
+    function startAudio(audioMs, mySeq) {
+      try {
+        const el = new Audio();
+        audioEl = el;
+        el.preload = 'auto';
+        el.onended = function () {
+          if (seq === mySeq) finishAudio(mySeq);
+        };
+        el.onerror = function () {
+          if (seq === mySeq && active) {
+            setStatus('Não foi possível carregar o MP3.');
+            stopAudio();
+            finishAudio(mySeq);
+          }
+        };
+        el.src = CFG.audioUrl;
+        audioTimer = setTimeout(function () {
+          audioTimer = null;
+          if (seq !== mySeq || !active) return;
+          stopAudio();
+          finishAudio(mySeq);
+        }, audioMs);
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(function () {
+            if (seq !== mySeq || !active) return;
+            showTapStart();
+          });
+        }
+      } catch (e) {
+        showTapStart();
+      }
+    }
+
+    function startPreview() {
+      if (!CFG.visualUrl) {
+        setStatus('Escolha uma imagem, GIF ou vídeo para pré-visualizar.');
+        return;
+      }
+      clearTimers();
+      seq++;
+      const mySeq = seq;
+      stopAudio();
+      cleanupVisual();
+      hiding = false;
+      active = true;
+      visualActive = true;
+      audioPending = !!CFG.hasAudio;
+      tapStart.classList.remove('on');
+
+      applySize();
+      applyOpacity();
+
+      if (CFG.isVideo) {
+        video.style.display = 'block';
+        layer.classList.add('on');
+        startVideo(mySeq);
+      } else {
+        img.onerror = function () {
+          if (seq === mySeq && active && visualActive) {
+            setStatus('Não foi possível carregar a imagem/GIF.');
+            endPreview();
+          }
+        };
+        img.src = CFG.visualUrl;
+        img.style.display = 'block';
+        layer.classList.add('on');
+      }
+      syncOverlay();
+      setStatus('Reproduzindo…');
+
+      const visualMs = CFG.visualMs > 0 ? CFG.visualMs : DEFAULT_MS;
+      const audioMs = CFG.audioMs > 0 ? CFG.audioMs : DEFAULT_MS;
+
+      if (CFG.hasAudio && CFG.audioUrl) {
+        startAudio(audioMs, mySeq);
+        // Same safety net as the host runtime: never outlive max(visual, audio).
+        safetyTimer = setTimeout(function () {
+          safetyTimer = null;
+          if (seq !== mySeq || !active) return;
+          finishVisual();
+          finishAudio(mySeq);
+        }, Math.max(visualMs, audioMs));
+      }
+      visualTimer = setTimeout(function () {
+        visualTimer = null;
+        if (seq === mySeq && active && visualActive) finishVisual();
+      }, visualMs);
+    }
+
+    function closePreview() {
+      try { window.close(); } catch (e) {}
+    }
+
+    document.getElementById('btnReplay').addEventListener('click', startPreview);
+    document.getElementById('btnClose').addEventListener('click', closePreview);
+    tapStart.addEventListener('click', startPreview);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closePreview();
+      else if (e.key === 'r' || e.key === 'R') startPreview();
+    });
+
+    function boot() { setTimeout(startPreview, 80); }
+    if (document.readyState === 'complete') boot();
+    else window.addEventListener('load', boot);
+  })();
+  </script>
+</body>
+</html>
+""";
+}

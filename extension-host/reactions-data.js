@@ -15,7 +15,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "label": "arthur esvael",
       "type": "image-mp3",
       "sizePct": 100,
-      "durationMs": 5000,
+      "visualDurationMs": 5000,
+      "audioDurationMs": 5000,
       "transparencyPct": 60,
       "image": {
         "path": "assets/reactions/arthur-esvael.jpg",
@@ -31,7 +32,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "label": "show de bola",
       "type": "video",
       "sizePct": 100,
-      "durationMs": 2000,
+      "visualDurationMs": 2000,
+      "audioDurationMs": 2000,
       "transparencyPct": 60,
       "video": {
         "path": "assets/reactions/show-de-bola.mp4",
@@ -43,7 +45,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "label": "fica caladinha",
       "type": "image-mp3",
       "sizePct": 100,
-      "durationMs": 2000,
+      "visualDurationMs": 2000,
+      "audioDurationMs": 2000,
       "transparencyPct": 60,
       "image": {
         "path": "assets/reactions/fica-caladinha.jpg",
@@ -59,9 +62,9 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "label": "jade alert",
       "type": "image-mp3",
       "sizePct": 100,
-      "durationMs": 8000,
+      "visualDurationMs": 4000,
+      "audioDurationMs": 8000,
       "transparencyPct": 60,
-      "imageFadeMs": 4000,
       "image": {
         "path": "assets/reactions/jade-alert.gif",
         "mime": "image/gif"
@@ -76,7 +79,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "label": "os anões estão com alzheimer",
       "type": "video",
       "sizePct": 100,
-      "durationMs": 6000,
+      "visualDurationMs": 6000,
+      "audioDurationMs": 6000,
       "transparencyPct": 60,
       "video": {
         "path": "assets/reactions/os-anoes-estao-com-alzheimer.mp4",
@@ -88,7 +92,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "label": "tu é sarna",
       "type": "image-mp3",
       "sizePct": 100,
-      "durationMs": 5000,
+      "visualDurationMs": 5000,
+      "audioDurationMs": 5000,
       "transparencyPct": 60,
       "image": {
         "path": "assets/reactions/tu-e-sarna.jpg",
@@ -104,7 +109,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "label": "don't you feel jolly?",
       "type": "video",
       "sizePct": 75,
-      "durationMs": 5000,
+      "visualDurationMs": 5000,
+      "audioDurationMs": 5000,
       "transparencyPct": 60,
       "video": {
         "path": "assets/reactions/don-t-you-feel-jolly-video.mp4",

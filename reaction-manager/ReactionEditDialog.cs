@@ -35,8 +35,10 @@ public sealed class ReactionEditDialog : Form
 
     private readonly TextBox _txtName = new();
     private readonly ComboBox _cboSize = new();
-    private readonly NumericUpDown _numDuration = new();
+    private readonly NumericUpDown _numVisualDuration = new();
+    private readonly NumericUpDown _numAudioDuration = new();
     private readonly NumericUpDown _numTransparency = new();
+    private readonly Label _lblMediaDurations = new();
     private readonly GroupBox _grpFiles = new();
     private readonly Label _lblImage = new();
     private readonly TextBox _txtImage = new();
@@ -92,54 +94,70 @@ public sealed class ReactionEditDialog : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(700, 648);
+        ClientSize = new Size(760, 660);
         Font = new Font("Segoe UI", 9.5f);
         BackColor = Color.FromArgb(248, 249, 251);
 
-        Controls.Add(MakeLabel("Nome da reação:", 20, 18, 120));
-        _txtName.Location = new Point(144, 16);
-        _txtName.Size = new Size(536, 28);
+        Controls.Add(MakeLabel("Nome da reação:", 20, 18, 160));
+        _txtName.Location = new Point(184, 16);
+        _txtName.Size = new Size(556, 28);
         _txtName.MaxLength = 80;
         Controls.Add(_txtName);
 
-        Controls.Add(MakeLabel("Tamanho:", 20, 58, 120));
-        _cboSize.Location = new Point(144, 55);
+        Controls.Add(MakeLabel("Tamanho:", 20, 56, 160));
+        _cboSize.Location = new Point(184, 54);
         _cboSize.Size = new Size(224, 28);
         _cboSize.DropDownStyle = ComboBoxStyle.DropDownList;
         foreach (var s in SizeChoice.ForReaction) _cboSize.Items.Add(s);
         Controls.Add(_cboSize);
-        var lblSizeHint = MakeLabel("100% = visual atual em tela cheia", 380, 57, 304);
+        var lblSizeHint = MakeLabel("100% = visual atual em tela cheia", 420, 56, 320);
         lblSizeHint.ForeColor = Color.FromArgb(100, 106, 118);
         Controls.Add(lblSizeHint);
 
-        Controls.Add(MakeLabel("Duração:", 20, 98, 120));
-        _numDuration.Location = new Point(144, 95);
-        _numDuration.Size = new Size(96, 28);
-        _numDuration.DecimalPlaces = 1;
-        _numDuration.Minimum = 0.1m;
-        _numDuration.Maximum = 600m;
-        _numDuration.Increment = 0.5m;
-        _numDuration.Value = 5.0m;
-        Controls.Add(_numDuration);
-        var lblDurHint = MakeLabel("segundos (tempo máximo na tela)", 252, 97, 432);
-        lblDurHint.ForeColor = Color.FromArgb(100, 106, 118);
-        Controls.Add(lblDurHint);
+        Controls.Add(MakeLabel("Duração imagem/vídeo:", 20, 94, 160));
+        _numVisualDuration.Location = new Point(184, 92);
+        _numVisualDuration.Size = new Size(96, 28);
+        _numVisualDuration.DecimalPlaces = 1;
+        _numVisualDuration.Minimum = 0.1m;
+        _numVisualDuration.Maximum = 600m;
+        _numVisualDuration.Increment = 0.5m;
+        _numVisualDuration.Value = 5.0m;
+        Controls.Add(_numVisualDuration);
+        var lblVisualHint = MakeLabel("segundos na tela (imagem/GIF/vídeo e overlay somem juntos)", 292, 94, 448);
+        lblVisualHint.ForeColor = Color.FromArgb(100, 106, 118);
+        Controls.Add(lblVisualHint);
 
-        Controls.Add(MakeLabel("Transparência (%):", 20, 138, 120));
-        _numTransparency.Location = new Point(144, 135);
+        Controls.Add(MakeLabel("Duração áudio:", 20, 132, 160));
+        _numAudioDuration.Location = new Point(184, 130);
+        _numAudioDuration.Size = new Size(96, 28);
+        _numAudioDuration.DecimalPlaces = 1;
+        _numAudioDuration.Minimum = 0.1m;
+        _numAudioDuration.Maximum = 600m;
+        _numAudioDuration.Increment = 0.5m;
+        _numAudioDuration.Value = 5.0m;
+        Controls.Add(_numAudioDuration);
+        var lblAudioHint = MakeLabel("segundos de MP3 (pode continuar depois da imagem/vídeo)", 292, 132, 448);
+        lblAudioHint.ForeColor = Color.FromArgb(100, 106, 118);
+        Controls.Add(lblAudioHint);
+
+        Controls.Add(MakeLabel("Transparência (%):", 20, 170, 160));
+        _numTransparency.Location = new Point(184, 168);
         _numTransparency.Size = new Size(96, 28);
         _numTransparency.Minimum = ReactionTypes.MinTransparencyPct;
         _numTransparency.Maximum = ReactionTypes.MaxTransparencyPct;
         _numTransparency.Increment = 5;
         _numTransparency.Value = ReactionTypes.DefaultTransparencyPct;
         Controls.Add(_numTransparency);
-        var lblTransparencyHint = MakeLabel("0% = opaca · 60% = padrão (40% visível) · 90% = quase invisível", 252, 137, 432);
+        var lblTransparencyHint = MakeLabel("0% = opaca · 60% = padrão (40% visível) · 90% = quase invisível", 292, 170, 448);
         lblTransparencyHint.ForeColor = Color.FromArgb(100, 106, 118);
         Controls.Add(lblTransparencyHint);
 
+        _tips.SetToolTip(_numVisualDuration, "Tempo que a imagem/GIF/vídeo fica na tela. O overlay global some junto.");
+        _tips.SetToolTip(_numAudioDuration, "Tempo máximo do MP3. Pode ser maior que a imagem/vídeo para o som continuar depois.");
+
         _grpFiles.Text = "Arquivos da reação (o tipo é detectado automaticamente)";
-        _grpFiles.Location = new Point(20, 176);
-        _grpFiles.Size = new Size(660, 302);
+        _grpFiles.Location = new Point(20, 206);
+        _grpFiles.Size = new Size(720, 324);
         _grpFiles.BackColor = Color.White;
         Controls.Add(_grpFiles);
 
@@ -149,10 +167,10 @@ public sealed class ReactionEditDialog : Form
             lbl.Size = new Size(96, 24);
             lbl.TextAlign = ContentAlignment.MiddleLeft;
             txt.Location = new Point(114, y);
-            txt.Size = new Size(400, 26);
+            txt.Size = new Size(456, 26);
             txt.ReadOnly = true;
             txt.BackColor = Color.White;
-            btn.Location = new Point(526, y - 1);
+            btn.Location = new Point(584, y - 1);
             btn.Size = new Size(118, 30);
             btn.Text = "Escolher...";
             btn.UseVisualStyleBackColor = true;
@@ -164,9 +182,9 @@ public sealed class ReactionEditDialog : Form
         _lblImage.Text = "Imagem/GIF:";
         _lblVideo.Text = "Vídeo:";
         _lblAudio.Text = "Áudio MP3:";
-        AddRow(_lblImage, _txtImage, _btnImage, 24);
-        AddRow(_lblVideo, _txtVideo, _btnVideo, 60);
-        AddRow(_lblAudio, _txtAudio, _btnAudio, 96);
+        AddRow(_lblImage, _txtImage, _btnImage, 22);
+        AddRow(_lblVideo, _txtVideo, _btnVideo, 58);
+        AddRow(_lblAudio, _txtAudio, _btnAudio, 94);
 
         _btnMuteVideo.Location = new Point(114, 132);
         _btnMuteVideo.Size = new Size(220, 30);
@@ -192,10 +210,17 @@ public sealed class ReactionEditDialog : Form
         _picPreview.BackColor = Color.FromArgb(24, 26, 32);
         _grpFiles.Controls.Add(_picPreview);
 
-        _lblTypeDesc.Location = new Point(310, 176);
-        _lblTypeDesc.Size = new Size(334, 104);
+        _lblTypeDesc.Location = new Point(310, 174);
+        _lblTypeDesc.Size = new Size(396, 104);
         _lblTypeDesc.ForeColor = Color.FromArgb(70, 76, 88);
         _grpFiles.Controls.Add(_lblTypeDesc);
+
+        _lblMediaDurations.Location = new Point(114, 284);
+        _lblMediaDurations.Size = new Size(592, 34);
+        _lblMediaDurations.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+        _lblMediaDurations.ForeColor = Color.FromArgb(30, 41, 59);
+        _lblMediaDurations.TextAlign = ContentAlignment.MiddleLeft;
+        _grpFiles.Controls.Add(_lblMediaDurations);
 
         _btnImage.Click += (_, _) => PickImage();
         _btnVideo.Click += (_, _) => PickVideo();
@@ -203,25 +228,25 @@ public sealed class ReactionEditDialog : Form
 
         var lblFoot = new Label
         {
-            Location = new Point(20, 490),
-            Size = new Size(660, 78),
+            Location = new Point(20, 540),
+            Size = new Size(720, 58),
             ForeColor = Color.FromArgb(100, 106, 118),
             Text = "O tipo é detectado pelos arquivos: imagem/GIF, vídeo e áudio MP3. Com um vídeo, use \"Mutar vídeo\" " +
-                   "para deixá-lo em loop sem o som próprio (e você pode acrescentar um MP3). O MP3 é opcional e toca " +
-                   "junto com a imagem/GIF ou com o vídeo mudo. A duração é o tempo máximo na tela e a transparência " +
-                   "vale para a mídia da reação. Os arquivos são copiados para extension-host/assets/reactions/."
+                   "para deixá-lo em loop sem o som próprio (e você pode acrescentar um MP3). A duração imagem/vídeo " +
+                   "controla quanto tempo a mídia e o overlay ficam na tela; a duração áudio controla o MP3 e pode ser " +
+                   "maior (o som continua depois que a imagem/vídeo some). A transparência vale para a mídia da reação."
         };
         Controls.Add(lblFoot);
 
-        _btnOk.Location = new Point(418, 584);
-        _btnOk.Size = new Size(160, 36);
+        _btnOk.Location = new Point(478, 610);
+        _btnOk.Size = new Size(160, 34);
         _btnOk.Text = _isNew ? "Adicionar" : "Salvar";
         _btnOk.UseVisualStyleBackColor = true;
         _btnOk.Click += (_, _) => OnOk();
         Controls.Add(_btnOk);
 
-        _btnCancel.Location = new Point(590, 584);
-        _btnCancel.Size = new Size(90, 36);
+        _btnCancel.Location = new Point(650, 610);
+        _btnCancel.Size = new Size(90, 34);
         _btnCancel.Text = "Cancelar";
         _btnCancel.DialogResult = DialogResult.Cancel;
         _btnCancel.UseVisualStyleBackColor = true;
@@ -243,8 +268,10 @@ public sealed class ReactionEditDialog : Form
         var sizeIdx = Array.FindIndex(SizeChoice.ForReaction, s => s.Pct == _draft.Def.SizePct);
         _cboSize.SelectedIndex = sizeIdx >= 0 ? sizeIdx : 0;
 
-        var seconds = Math.Clamp(_draft.Def.DurationMs / 1000m, _numDuration.Minimum, _numDuration.Maximum);
-        _numDuration.Value = Math.Round(seconds, 1);
+        var visualSeconds = Math.Clamp(_draft.Def.VisualDurationMs / 1000m, _numVisualDuration.Minimum, _numVisualDuration.Maximum);
+        _numVisualDuration.Value = Math.Round(visualSeconds, 1);
+        var audioSeconds = Math.Clamp(_draft.Def.AudioDurationMs / 1000m, _numAudioDuration.Minimum, _numAudioDuration.Maximum);
+        _numAudioDuration.Value = Math.Round(audioSeconds, 1);
 
         _numTransparency.Value = Math.Clamp(_draft.Def.TransparencyPct, (int)_numTransparency.Minimum, (int)_numTransparency.Maximum);
         UpdateVisibility();
@@ -318,7 +345,60 @@ public sealed class ReactionEditDialog : Form
             var withAudio = hasAudio && ReactionTypes.SupportsAudio(type);
             _lblTypeDesc.Text = "Tipo detectado: " + ReactionTypes.DisplayName(type, withAudio) + "\n\n" + ReactionTypes.Description(type, withAudio);
         }
+        UpdateDurationInfo();
         UpdatePreview();
+    }
+
+    private void UpdateDurationInfo()
+    {
+        var videoPath = EffectiveVideoPath;
+        var audioPath = EffectiveAudioPath;
+        var hasVideo = !string.IsNullOrWhiteSpace(videoPath);
+        var hasImage = HasEffectiveImage;
+        var hasAudio = !string.IsNullOrWhiteSpace(audioPath);
+
+        string visualLine;
+        if (hasVideo)
+        {
+            var vMs = MediaDuration.TryGetVideoDurationMs(videoPath);
+            var tag = _mutedVideo ? " (mudo, em loop)" : "";
+            visualLine = vMs is long v
+                ? "Vídeo completo: " + MediaDuration.FormatMilliseconds(v) + tag
+                : "Vídeo completo: duração indisponível" + tag;
+        }
+        else if (hasImage)
+        {
+            visualLine = "Imagem/GIF: sem duração fixa (usa a duração imagem/vídeo)";
+        }
+        else
+        {
+            visualLine = "Escolha uma imagem/GIF ou um vídeo para ver a duração completa.";
+        }
+
+        string audioLine;
+        if (hasAudio)
+        {
+            var aMs = MediaDuration.TryGetAudioDurationMs(audioPath);
+            audioLine = aMs is long a
+                ? "Áudio MP3 completo: " + MediaDuration.FormatMilliseconds(a)
+                : "Áudio MP3 completo: duração indisponível";
+        }
+        else if (hasVideo && !_mutedVideo)
+        {
+            var soundMs = MediaDuration.TryGetAudioDurationMs(videoPath);
+            audioLine = soundMs is long s
+                ? "Som do vídeo completo: " + MediaDuration.FormatMilliseconds(s)
+                : "Som do vídeo: sem faixa de áudio";
+        }
+        else if (hasVideo)
+        {
+            audioLine = "Áudio: nenhum MP3 escolhido (vídeo mudo)";
+        }
+        else
+        {
+            audioLine = "Áudio: nenhum MP3 escolhido";
+        }
+        _lblMediaDurations.Text = visualLine + "\r\n" + audioLine;
     }
 
     private void UpdatePreview()
@@ -501,8 +581,10 @@ public sealed class ReactionEditDialog : Form
         var label = _txtName.Text.Trim();
         if (label.Length == 0) { Warn("Informe um nome para a reação."); _txtName.Focus(); return; }
         if (_cboSize.SelectedItem is not SizeChoice sizeOpt) return;
-        var durationMs = (int)Math.Round(_numDuration.Value * 1000m);
-        if (durationMs <= 0) { Warn("Informe uma duração maior que zero."); return; }
+        var visualDurationMs = (int)Math.Round(_numVisualDuration.Value * 1000m);
+        if (visualDurationMs <= 0) { Warn("Informe uma duração de imagem/vídeo maior que zero."); return; }
+        var audioDurationMs = (int)Math.Round(_numAudioDuration.Value * 1000m);
+        if (audioDurationMs <= 0) { Warn("Informe uma duração de áudio maior que zero."); return; }
 
         var type = InferredType;
         var effectiveImage = ReactionTypes.NeedsImage(type) ? EffectiveImagePath : null;
@@ -553,9 +635,11 @@ public sealed class ReactionEditDialog : Form
         result.Def.Label = label;
         result.Def.Type = type;
         result.Def.SizePct = sizeOpt.Pct;
-        result.Def.DurationMs = durationMs;
+        result.Def.VisualDurationMs = visualDurationMs;
+        result.Def.AudioDurationMs = audioDurationMs;
         result.Def.TransparencyPct = (int)_numTransparency.Value;
-        result.Def.ImageFadeMs = (type == ReactionTypes.ImageMp3 && _draft.Def.ImageFadeMs is > 0) ? _draft.Def.ImageFadeMs : null;
+        result.Def.DurationMs = null;
+        result.Def.ImageFadeMs = null;
         result.NewImageSource = null;
         result.NewVideoSource = null;
         result.NewAudioSource = null;

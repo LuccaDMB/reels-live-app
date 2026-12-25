@@ -78,20 +78,7 @@ public static class ConfigStore
         cfg.Version = 1;
         cfg.Reactions ??= new List<ReactionDef>();
         cfg.Reactions.RemoveAll(r => r is null);
-        foreach (var r in cfg.Reactions)
-        {
-            r.Id = (r.Id ?? "").Trim();
-            r.Label = (r.Label ?? "").Trim();
-            r.Type = ReactionTypes.TypeFromMedia(r.Type, r.Image, r.Video, r.Audio);
-            if (r.SizePct <= 0) r.SizePct = 100;
-            r.SizePct = Math.Clamp(r.SizePct, 5, 100);
-            if (r.DurationMs <= 0) r.DurationMs = ReactionTypes.DefaultDurationMs;
-            r.TransparencyPct = Math.Clamp(r.TransparencyPct, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
-            if (r.ImageFadeMs is <= 0) r.ImageFadeMs = null;
-            if (r.Image is not null) { r.Image.Path = (r.Image.Path ?? "").Replace('\\', '/'); r.Image.Mime ??= ""; }
-            if (r.Video is not null) { r.Video.Path = (r.Video.Path ?? "").Replace('\\', '/'); r.Video.Mime ??= ""; }
-            if (r.Audio is not null) { r.Audio.Path = (r.Audio.Path ?? "").Replace('\\', '/'); r.Audio.Mime ??= ""; }
-        }
+        foreach (var r in cfg.Reactions) NormalizeReaction(r);
         if (cfg.Overlay is not null)
         {
             cfg.Overlay.Image ??= new MediaRef();
@@ -103,6 +90,39 @@ public static class ConfigStore
             cfg.Overlay.OpacityPct = Math.Clamp(cfg.Overlay.OpacityPct, 1, 100);
             if (string.IsNullOrWhiteSpace(cfg.Overlay.Image.Path)) cfg.Overlay = null;
         }
+    }
+
+    public static void NormalizeReaction(ReactionDef r)
+    {
+        r.Id = (r.Id ?? "").Trim();
+        r.Label = (r.Label ?? "").Trim();
+        r.Type = ReactionTypes.TypeFromMedia(r.Type, r.Image, r.Video, r.Audio);
+        if (r.SizePct <= 0) r.SizePct = 100;
+        r.SizePct = Math.Clamp(r.SizePct, 5, 100);
+
+        // Migrate old configs where durationMs was both the visual runtime and
+        // the audio cap, and imageFadeMs was the early image fade (jade alert):
+        // image/video duration inherits imageFadeMs first, audio inherits durationMs.
+        if (!r.HasExplicitVisualDuration)
+        {
+            if (r.ImageFadeMs is > 0) r.VisualDurationMs = r.ImageFadeMs.Value;
+            else if (r.DurationMs is > 0) r.VisualDurationMs = r.DurationMs.Value;
+            else r.VisualDurationMs = ReactionTypes.DefaultVisualDurationMs;
+        }
+        if (!r.HasExplicitAudioDuration)
+        {
+            if (r.DurationMs is > 0) r.AudioDurationMs = r.DurationMs.Value;
+            else r.AudioDurationMs = ReactionTypes.DefaultAudioDurationMs;
+        }
+        if (r.VisualDurationMs <= 0) r.VisualDurationMs = ReactionTypes.DefaultVisualDurationMs;
+        if (r.AudioDurationMs <= 0) r.AudioDurationMs = ReactionTypes.DefaultAudioDurationMs;
+        r.DurationMs = null;
+        r.ImageFadeMs = null;
+
+        r.TransparencyPct = Math.Clamp(r.TransparencyPct, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
+        if (r.Image is not null) { r.Image.Path = (r.Image.Path ?? "").Replace('\\', '/'); r.Image.Mime ??= ""; }
+        if (r.Video is not null) { r.Video.Path = (r.Video.Path ?? "").Replace('\\', '/'); r.Video.Mime ??= ""; }
+        if (r.Audio is not null) { r.Audio.Path = (r.Audio.Path ?? "").Replace('\\', '/'); r.Audio.Mime ??= ""; }
     }
 
     public static string SerializeConfigJson(ReactionsConfig cfg)

@@ -12,14 +12,38 @@ public sealed class MediaRef
 
 public sealed class ReactionDef
 {
+    private int _visualDurationMs = ReactionTypes.DefaultVisualDurationMs;
+    private int _audioDurationMs = ReactionTypes.DefaultAudioDurationMs;
+
     public string Id { get; set; } = "";
     public string Label { get; set; } = "";
     public string Type { get; set; } = "";
     public int SizePct { get; set; } = 100;
-    public int DurationMs { get; set; } = 3000;
+
+    // How long the image/GIF/video stays on screen (overlay included), default 5 s.
+    public int VisualDurationMs
+    {
+        get => _visualDurationMs;
+        set { _visualDurationMs = value; HasExplicitVisualDuration = true; }
+    }
+
+    // How long the MP3 may play (max cap), default 5 s; can differ from the visual.
+    public int AudioDurationMs
+    {
+        get => _audioDurationMs;
+        set { _audioDurationMs = value; HasExplicitAudioDuration = true; }
+    }
+
+    [JsonIgnore] public bool HasExplicitVisualDuration { get; private set; }
+    [JsonIgnore] public bool HasExplicitAudioDuration { get; private set; }
 
     // 0 = fully opaque, 60 = default (40% opacity, the legacy look), 90 = almost invisible.
     public int TransparencyPct { get; set; } = ReactionTypes.DefaultTransparencyPct;
+
+    // Legacy pre-split fields (read from old reactions.json, migrated by
+    // ConfigStore.Normalize and never written to new configs).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DurationMs { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ImageFadeMs { get; set; }
@@ -39,8 +63,10 @@ public sealed class ReactionDef
         Label = Label,
         Type = Type,
         SizePct = SizePct,
-        DurationMs = DurationMs,
+        VisualDurationMs = VisualDurationMs,
+        AudioDurationMs = AudioDurationMs,
         TransparencyPct = TransparencyPct,
+        DurationMs = DurationMs,
         ImageFadeMs = ImageFadeMs,
         Image = Image?.Clone(),
         Video = Video?.Clone(),

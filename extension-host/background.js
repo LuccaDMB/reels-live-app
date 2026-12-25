@@ -20,19 +20,21 @@ const GUSTAVO_ASSETS = {
 // screen (the host extension overlay). Data comes from reactions-data.js, which
 // reaction-manager generates from reactions.json.
 // MP3 reactions always play through the offscreen audio engine so the page can
-// never block the sound; `durationMs` is the max runtime and the audio cap.
-// (Image reactions may also fade just the image early via `imageFadeMs`.)
+// never block the sound; `audioDurationMs` caps the MP3 playback (legacy
+// `durationMs` fallback). The image/video duration is handled separately by
+// host-overlay.js, so the audio may keep playing after the visual fades.
 const REACTION_CONFIG = globalThis.REELS_REACTIONS_CONFIG || { version: 1, overlay: null, reactions: [] };
 const REACTION_ASSETS = {};
 for (const entry of Array.isArray(REACTION_CONFIG.reactions) ? REACTION_CONFIG.reactions : []) {
   if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
+  const audioDurationMs = Number(entry.audioDurationMs ?? entry.durationMs);
   REACTION_ASSETS[entry.id] = {
     label: String(entry.label || entry.id),
     type: entry.type || (entry.video ? 'video' : 'image'),
     image: entry.image?.path ? { path: entry.image.path, mime: entry.image.mime || 'image/png' } : null,
     video: entry.video?.path ? { path: entry.video.path, mime: entry.video.mime || 'video/mp4' } : null,
     audio: entry.audio?.path || null,
-    maxMs: Math.max(0, Number(entry.durationMs) || 0)
+    maxMs: Number.isFinite(audioDurationMs) && audioDurationMs > 0 ? audioDurationMs : 5000
   };
 }
 const GLOBAL_OVERLAY_MEDIA = REACTION_CONFIG.overlay?.image?.path

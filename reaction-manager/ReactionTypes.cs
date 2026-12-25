@@ -13,8 +13,9 @@ public static class ReactionTypes
 
     public static readonly string[] All = { Video, Gif, Image, MutedVideoMp3, ImageMp3 };
 
-    // Max runtime / audio cap for legacy entries whose durationMs was omitted.
-    public const int DefaultDurationMs = 3000;
+    // Defaults for the separate image/video and audio durations (5 s each).
+    public const int DefaultVisualDurationMs = 5000;
+    public const int DefaultAudioDurationMs = 5000;
     public const long MaxFileBytes = 85L * 1024 * 1024;
 
     // 0 = fully opaque, 60 = legacy look (40% opacity), 90 = almost invisible.
@@ -44,13 +45,13 @@ public static class ReactionTypes
 
     public static string Description(string? type, bool hasAudio = true) => type switch
     {
-        Video => "O vídeo toca uma vez com o próprio som; some quando termina ou no tempo máximo.",
-        Gif => "GIF sem som; fica na tela até o tempo máximo configurado.",
-        Image => "Imagem sem som; fica na tela até o tempo máximo configurado.",
+        Video => "O vídeo toca uma vez com o próprio som; some quando termina ou no fim da duração imagem/vídeo.",
+        Gif => "GIF sem som; fica na tela até a duração imagem/vídeo.",
+        Image => "Imagem sem som; fica na tela até a duração imagem/vídeo.",
         MutedVideoMp3 => hasAudio
-            ? "Vídeo mudo em loop + MP3 em outro canal; some quando o MP3 termina ou no tempo máximo."
-            : "Vídeo mudo em loop (sem áudio); some no tempo máximo configurado.",
-        ImageMp3 => "Imagem ou GIF + MP3 em outro canal; some quando o MP3 termina ou no tempo máximo.",
+            ? "Vídeo mudo em loop até a duração imagem/vídeo + MP3 em outro canal até a duração áudio."
+            : "Vídeo mudo em loop (sem áudio); some no fim da duração imagem/vídeo.",
+        ImageMp3 => "Imagem ou GIF + MP3 em outro canal; cada um respeita sua duração (imagem/vídeo e áudio).",
         _ => ""
     };
 

@@ -68,14 +68,15 @@ public sealed class MainForm : Form
 
     private void ApplyListColumnWidths(float scale)
     {
-        if (_list.Columns.Count != 6) return;
+        if (_list.Columns.Count != 7) return;
         int S(int logical) => (int)Math.Round(logical * scale);
-        _list.Columns[0].Width = S(44);
-        _list.Columns[1].Width = S(316);
-        _list.Columns[2].Width = S(160);
-        _list.Columns[3].Width = S(86);
-        _list.Columns[4].Width = S(86);
-        _list.Columns[5].Width = S(122);
+        _list.Columns[0].Width = S(36);
+        _list.Columns[1].Width = S(244);
+        _list.Columns[2].Width = S(146);
+        _list.Columns[3].Width = S(70);
+        _list.Columns[4].Width = S(122);
+        _list.Columns[5].Width = S(90);
+        _list.Columns[6].Width = S(110);
     }
 
     // ------------------------------------------------------------------ UI
@@ -144,12 +145,13 @@ public sealed class MainForm : Form
         _list.MultiSelect = false;
         _list.GridLines = true;
         _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
-        _list.Columns.Add("#", 44);
-        _list.Columns.Add("Reação", 316);
-        _list.Columns.Add("Tipo", 160);
-        _list.Columns.Add("Tamanho", 86);
-        _list.Columns.Add("Duração", 86);
-        _list.Columns.Add("Transparência", 122);
+        _list.Columns.Add("#", 36);
+        _list.Columns.Add("Reação", 244);
+        _list.Columns.Add("Tipo", 146);
+        _list.Columns.Add("Tamanho", 70);
+        _list.Columns.Add("Dur. imagem/vídeo", 122);
+        _list.Columns.Add("Dur. áudio", 90);
+        _list.Columns.Add("Transparência", 110);
         _list.SelectedIndexChanged += (_, _) => UpdateReactionButtons();
         _list.DoubleClick += (_, _) => EditSelected();
         grpReactions.Controls.Add(_list);
@@ -360,7 +362,8 @@ public sealed class MainForm : Form
                     d.Label,
                     ReactionTypes.DisplayName(d.Type, d.Audio is not null),
                     d.SizePct + "%",
-                    ReactionTypes.FormatDuration(d.DurationMs),
+                    ReactionTypes.FormatDuration(d.VisualDurationMs),
+                    ReactionTypes.FormatDuration(d.AudioDurationMs),
                     d.TransparencyPct + "%"
                 })
                 { Tag = _drafts[i] };
@@ -489,7 +492,8 @@ public sealed class MainForm : Form
                 Label = "",
                 Type = ReactionTypes.ImageMp3,
                 SizePct = 100,
-                DurationMs = 5000,
+                VisualDurationMs = ReactionTypes.DefaultVisualDurationMs,
+                AudioDurationMs = ReactionTypes.DefaultAudioDurationMs,
                 TransparencyPct = ReactionTypes.DefaultTransparencyPct
             }
         };
@@ -635,8 +639,10 @@ public sealed class MainForm : Form
                 throw new InvalidOperationException($"A reação {i + 1} está sem nome.");
             if (!ReactionTypes.IsValid(def.Type))
                 throw new InvalidOperationException($"Tipo inválido na reação \"{def.Label}\".");
-            if (def.DurationMs <= 0)
-                throw new InvalidOperationException($"Duração inválida na reação \"{def.Label}\".");
+            if (def.VisualDurationMs <= 0)
+                throw new InvalidOperationException($"Duração imagem/vídeo inválida na reação \"{def.Label}\".");
+            if (def.AudioDurationMs <= 0)
+                throw new InvalidOperationException($"Duração áudio inválida na reação \"{def.Label}\".");
             if (def.SizePct is not (25 or 50 or 75 or 100))
                 throw new InvalidOperationException($"Tamanho inválido na reação \"{def.Label}\" (use 100%, 75%, 50% ou 25%).");
 

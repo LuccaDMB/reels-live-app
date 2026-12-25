@@ -40,14 +40,16 @@
 
   // Reactions state (host screen only): derived from reactions-data.js, which
   // reaction-manager generates from reactions.json.
-  // `durationMs` = max runtime (audio mp3 capped there too in the offscreen engine).
-  // `imageFadeMs` fades ONLY the image early while the audio keeps playing.
+  // `visualDurationMs` = how long the image/GIF/video (and the global overlay)
+  // stays on screen. `audioDurationMs` = how long the MP3 may keep playing; it
+  // can be longer than the visual so the sound continues after the visual fades.
+  // Legacy configs (durationMs / imageFadeMs) are migrated at runtime too.
   // `sizePct` = media box size (100 = exactly the old full-screen look).
   // `transparencyPct` = how transparent the media is (0 = opaque, 60 = old 40%
   // opacity look, 90 = almost invisible); runtime opacity = (100 - pct) / 100.
   const REACTION_CONFIG = globalThis.REELS_REACTIONS_CONFIG || { version: 1, overlay: null, reactions: [] };
   const REACTION_LIST = Array.isArray(REACTION_CONFIG.reactions) ? REACTION_CONFIG.reactions : [];
-  const DEFAULT_REACTION_MS = 3000;
+  const DEFAULT_REACTION_MS = 5000;
   const DEFAULT_REACTION_TRANSPARENCY_PCT = 60;
   const MIN_REACTION_TRANSPARENCY_PCT = 0;
   const MAX_REACTION_TRANSPARENCY_PCT = 90;
@@ -58,12 +60,22 @@
     if (!Number.isFinite(n)) return DEFAULT_REACTION_TRANSPARENCY_PCT;
     return Math.min(MAX_REACTION_TRANSPARENCY_PCT, Math.max(MIN_REACTION_TRANSPARENCY_PCT, n));
   }
+  function positiveMs(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
   for (const entry of REACTION_LIST) {
     if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
     const hasVideo = !!entry.video?.path;
     const hasAudio = !!entry.audio?.path;
     const transparencyPct = normalizeTransparencyPct(entry.transparencyPct);
     const type = String(entry.type || (hasVideo ? 'video' : 'image'));
+    // Legacy: durationMs was the max runtime/audio cap and imageFadeMs an early
+    // image-only fade (jade alert). New configs carry visualDurationMs/audioDurationMs.
+    const legacyDurationMs = positiveMs(entry.durationMs);
+    const legacyImageFadeMs = positiveMs(entry.imageFadeMs);
+    const visualDurationMs = positiveMs(entry.visualDurationMs) || legacyImageFadeMs || legacyDurationMs || DEFAULT_REACTION_MS;
+    const audioDurationMs = positiveMs(entry.audioDurationMs) || legacyDurationMs || DEFAULT_REACTION_MS;
     REACTION_MEDIA[entry.id] = {
       kind: hasVideo ? 'video' : 'image',
       type,
@@ -73,10 +85,10 @@
       // offscreen engine); legacy video+audio entries get the same treatment.
       mutedVideo: hasVideo && (type === 'muted-video-mp3' || hasAudio),
       sizePct: Math.min(100, Math.max(5, Number(entry.sizePct) || 100)),
-      durationMs: Math.max(0, Number(entry.durationMs) || 0),
+      visualDurationMs,
+      audioDurationMs,
       transparencyPct,
-      opacity: (100 - transparencyPct) / 100,
-      imageFadeMs: Math.max(0, Number(entry.imageFadeMs) || 0)
+      opacity: (100 - transparencyPct) / 100
     };
   }
   // GLOBAL OVERLAY: image shown over any reaction, PRO MAX and GUSTAVO (null = off).
@@ -92,8 +104,10 @@
   let reactSeq = 0;
   let reactActive = false;
   let reactHiding = false;
-  let reactHideTimer = null;
-  let reactImageFadeTimer = null;
+  let reactVisualActive = false;
+  let reactAudioPending = false;
+  let reactVisualTimer = null;
+  let reactSafetyTimer = null;
   let reactCleanupTimer = null;
   let currentReaction = '';
   const reactionImages = {};
@@ -770,7 +784,7 @@
   function isGlobalOverlayWanted() {
     if (!OVERLAY_CFG) return false;
     if (document.visibilityState !== 'visible') return false;
-    const reactionLive = reactActive && !reactHiding;
+    const reactionLive = reactActive && reactVisualActive && !reactHiding;
     const stateLive = !!(latestState?.proMaxActive || latestState?.gustavoActive);
     return reactionLive || stateLive;
   }
@@ -794,11 +808,11 @@
 
   // ---------------------------------------------------------------------------
   // REAÇÕES: centered media with per-reaction transparency (default 60% =>
-  // 40% opacity). Image/gif reactions show for durationMs; image+mp3 and
-  // muted-video+mp3 play the mp3 in the offscreen audio engine (capped at
-  // durationMs, hides when audio ends); video plays its own sound once and
-  // hides when it ends. `imageFadeMs` fades ONLY the image early. Always
-  // auto-fade, no manual close.
+  // 40% opacity). The image/GIF/video (and the global overlay) stays on screen
+  // for `visualDurationMs`; the MP3 plays in the offscreen audio engine capped
+  // at `audioDurationMs` and may continue after the visual fades. The reaction
+  // ends when both are done. Video plays its own sound once and hides when it
+  // ends or at the end of the visual duration. Always auto-fade, no manual close.
   // ---------------------------------------------------------------------------
   function getReactEls() {
     return {
@@ -818,6 +832,19 @@
       video.loop = false;
       video.removeAttribute('src');
       video.load();
+    } catch {}
+  }
+
+  // Pause the visual video (and cut any native sound) while keeping the frame
+  // for the CSS fade; cleanupReactionMedia() removes the source after the fade.
+  function pauseReactionVideo() {
+    const { video } = getReactEls();
+    if (!video) return;
+    try {
+      video.onended = null;
+      video.onerror = null;
+      video.pause();
+      video.muted = true;
     } catch {}
   }
 
@@ -855,7 +882,7 @@
         }
         reactionImages[reaction] = res.image;
         const { img } = getReactEls();
-        if (img && currentReaction === reaction && reactActive && !reactHiding) {
+        if (img && currentReaction === reaction && reactActive && reactVisualActive) {
           img.src = res.image;
         }
       });
@@ -875,7 +902,7 @@
       chrome.runtime.sendMessage({ type: 'GET_REACTION_VIDEO', reaction }, (res) => {
         if (chrome.runtime.lastError || !res?.video) {
           reactionVideosDataRequested.delete(reaction);
-          if (currentReaction === reaction && reactActive) hideReaction();
+          if (currentReaction === reaction && reactActive && reactVisualActive) endReaction();
           return;
         }
         reactionVideoDataUrls[reaction] = res.video;
@@ -890,12 +917,12 @@
     const { video } = getReactEls();
     if (!video) return;
     video.onended = () => {
-      if (!loop) hideReaction();
+      if (!loop && currentReaction === reaction && reactActive && reactVisualActive) finishReactionVisual();
     };
     video.onerror = () => {
       if (kind === 'blob' && !reactionVideosDataRequested.has(reaction)) {
         requestReactionVideoDataUrl(reaction, (dataUrl) => {
-          if (currentReaction === reaction && reactActive && !reactHiding) {
+          if (currentReaction === reaction && reactActive && reactVisualActive) {
             const spec = REACTION_MEDIA[reaction];
             const m = !!spec?.mutedVideo;
             applyReactionVideoSrc(dataUrl, 'data', reaction, m, m);
@@ -903,7 +930,7 @@
         });
         return;
       }
-      hideReaction();
+      if (currentReaction === reaction && reactActive && reactVisualActive) endReaction();
     };
     try {
       video.loop = !!loop;
@@ -913,23 +940,25 @@
       const p = video.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {
-          if (currentReaction !== reaction || !reactActive) return;
+          if (currentReaction !== reaction || !reactActive || !reactVisualActive) return;
           // Viewers can trigger while the host is idle; if autoplay with sound is
           // blocked, fall back to muted so the video still appears.
           if (muted) {
-            hideReaction();
+            endReaction();
             return;
           }
           try {
             video.muted = true;
-            video.play().catch(() => hideReaction());
+            video.play().catch(() => {
+              if (currentReaction === reaction && reactActive && reactVisualActive) endReaction();
+            });
           } catch {
-            hideReaction();
+            if (currentReaction === reaction && reactActive && reactVisualActive) endReaction();
           }
         });
       }
     } catch {
-      hideReaction();
+      endReaction();
     }
   }
 
@@ -940,7 +969,7 @@
     // muted-video+mp3: video is muted + loops while the offscreen mp3 plays.
     const muted = !!spec.mutedVideo;
     const loop = !!spec.mutedVideo;
-    const readyCheck = () => currentReaction === reaction && reactActive && !reactHiding;
+    const readyCheck = () => currentReaction === reaction && reactActive && reactVisualActive;
     if (reactionVideoUrls[reaction]) {
       applyReactionVideoSrc(reactionVideoUrls[reaction], 'blob', reaction, muted, loop);
       return;
@@ -977,6 +1006,20 @@
     }
   }
 
+  function cleanupReactionMedia() {
+    stopReactionVideo();
+    const { img, video } = getReactEls();
+    if (img) {
+      img.style.display = 'none';
+      img.style.opacity = '';
+      try { img.removeAttribute('src'); } catch {}
+    }
+    if (video) {
+      video.style.display = 'none';
+      video.style.opacity = '';
+    }
+  }
+
   function showReaction(reaction, seq) {
     const spec = REACTION_MEDIA[reaction];
     if (!spec) return;
@@ -986,11 +1029,13 @@
     rootHost.style.display = 'block';
     reactActive = true;
     reactHiding = false;
+    reactVisualActive = true;
+    reactAudioPending = !!spec.hasAudio;
     reactSeq = seq;
     currentReaction = reaction;
     reactOpen = false;
-    clearTimeout(reactHideTimer); reactHideTimer = null;
-    clearTimeout(reactImageFadeTimer); reactImageFadeTimer = null;
+    clearTimeout(reactVisualTimer); reactVisualTimer = null;
+    clearTimeout(reactSafetyTimer); reactSafetyTimer = null;
     clearTimeout(reactCleanupTimer); reactCleanupTimer = null;
     const reactPanel = shadow.getElementById('hReactPanel');
     if (reactPanel) reactPanel.classList.remove('open');
@@ -1007,64 +1052,94 @@
     applyReactionSize(spec);
     applyReactionOpacity(spec);
 
-    const durationMs = spec.durationMs > 0 ? spec.durationMs : DEFAULT_REACTION_MS;
+    const visualMs = spec.visualDurationMs > 0 ? spec.visualDurationMs : DEFAULT_REACTION_MS;
+    const audioMs = spec.audioDurationMs > 0 ? spec.audioDurationMs : DEFAULT_REACTION_MS;
     if (spec.kind === 'image') {
       loadReactionImage(reaction);
-      img.onerror = () => { if (reactSeq === seq) hideReaction(); };
+      img.onerror = () => { if (reactSeq === seq && reactActive && reactVisualActive) endReaction(); };
       if (reactionImages[reaction]) img.src = reactionImages[reaction];
       img.style.display = 'block';
       layer.classList.add('on');
-      if (spec.imageFadeMs > 0) {
-        // Fades ONLY the image at imageFadeMs; the layer/mp3 keep going until
-        // durationMs (or until the audio ends first).
-        reactImageFadeTimer = setTimeout(() => {
-          reactImageFadeTimer = null;
-          if (reactSeq === seq && reactActive && !reactHiding) img.style.opacity = '0';
-        }, spec.imageFadeMs);
-      }
     } else {
       video.style.display = 'block';
       layer.classList.add('on');
       playReactionVideo(reaction);
     }
-    // Max runtime for every reaction type: image/gif without audio end here;
-    // mp3 reactions are also capped at durationMs in the offscreen engine and
-    // hide earlier if the audio ends first; videos hide when they end naturally.
-    reactHideTimer = setTimeout(() => {
-      reactHideTimer = null;
-      if (reactSeq === seq) hideReaction();
-    }, durationMs);
+    // Visual duration: the image/GIF/video fades out (and the global overlay
+    // follows it) even if the MP3 keeps playing afterwards.
+    reactVisualTimer = setTimeout(() => {
+      reactVisualTimer = null;
+      if (reactSeq === seq && reactActive && reactVisualActive) finishReactionVisual();
+    }, visualMs);
+    if (spec.hasAudio) {
+      // Safety net: the session can never outlive max(visual, audio) even if the
+      // offscreen audio end message is lost (the offscreen engine also caps the MP3).
+      reactSafetyTimer = setTimeout(() => {
+        reactSafetyTimer = null;
+        if (reactSeq !== seq || !reactActive) return;
+        finishReactionVisual();
+        finishReactionAudio(seq);
+      }, Math.max(visualMs, audioMs));
+    }
     syncGlobalOverlay();
   }
 
-  function hideReaction() {
-    if (!reactActive || reactHiding) return;
-    reactHiding = true;
+  // Fades out the image/GIF/video + global overlay. If an MP3 is still pending
+  // the audio keeps playing in the offscreen engine until its own duration ends.
+  function finishReactionVisual() {
+    if (!reactActive || !reactVisualActive) return;
+    reactVisualActive = false;
+    clearTimeout(reactVisualTimer); reactVisualTimer = null;
     const layer = shadow?.getElementById('reactLayer');
     if (layer) layer.classList.remove('on');
-    clearTimeout(reactHideTimer); reactHideTimer = null;
-    clearTimeout(reactImageFadeTimer); reactImageFadeTimer = null;
+    pauseReactionVideo();
+    syncGlobalOverlay();
+    if (!reactAudioPending) {
+      endReaction();
+      return;
+    }
+    const seq = reactSeq;
+    clearTimeout(reactCleanupTimer);
+    reactCleanupTimer = setTimeout(() => {
+      reactCleanupTimer = null;
+      if (reactSeq !== seq || !reactActive || reactVisualActive) return;
+      cleanupReactionMedia();
+      syncGlobalOverlay();
+    }, 520);
+  }
+
+  // Called when the MP3 ended (REACTION_ENDED) or its safety cap elapsed. If the
+  // visual is still on screen it keeps its own timer; otherwise the session ends.
+  function finishReactionAudio(seq) {
+    if (seq != null && seq !== reactSeq) return;
+    if (!reactActive) return;
+    reactAudioPending = false;
+    clearTimeout(reactSafetyTimer); reactSafetyTimer = null;
+    if (!reactVisualActive) endReaction();
+  }
+
+  function endReaction() {
+    if (!reactActive || reactHiding) return;
+    reactHiding = true;
+    reactVisualActive = false;
+    reactAudioPending = false;
+    const layer = shadow?.getElementById('reactLayer');
+    if (layer) layer.classList.remove('on');
+    clearTimeout(reactVisualTimer); reactVisualTimer = null;
+    clearTimeout(reactSafetyTimer); reactSafetyTimer = null;
+    clearTimeout(reactCleanupTimer); reactCleanupTimer = null;
     // Cut whichever mp3 is still playing for THIS reaction in the offscreen engine
     // (seq-scoped so a newer reaction's audio is never stopped by an old fade).
     try { chrome.runtime.sendMessage({ type: 'STOP_REACTION_AUDIO', seq: reactSeq }).catch(() => {}); } catch {}
     syncGlobalOverlay();
-    clearTimeout(reactCleanupTimer);
     reactCleanupTimer = setTimeout(() => {
       reactCleanupTimer = null;
       reactHiding = false;
       reactActive = false;
+      reactVisualActive = false;
+      reactAudioPending = false;
       currentReaction = '';
-      stopReactionVideo();
-      const { img, video } = getReactEls();
-      if (img) {
-        img.style.display = 'none';
-        img.style.opacity = '';
-        try { img.removeAttribute('src'); } catch {}
-      }
-      if (video) {
-        video.style.display = 'none';
-        video.style.opacity = '';
-      }
+      cleanupReactionMedia();
       syncGlobalOverlay();
       refreshState();
     }, 520);
@@ -1212,7 +1287,7 @@
     } else if (msg?.type === 'SHOW_REACTION') {
       showReaction(msg.reaction, msg.seq);
     } else if (msg?.type === 'REACTION_ENDED') {
-      if (msg.seq === reactSeq) hideReaction();
+      if (msg.seq === reactSeq) finishReactionAudio(msg.seq);
     }
   });
 

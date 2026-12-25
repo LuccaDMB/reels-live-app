@@ -18,7 +18,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "audioDurationMs": 4100,
       "transparencyPct": 25,
       "videoMuted": false,
-      "mp3VolumePct": 65,
+      "mp3VolumePct": 44,
       "video": {
         "path": "assets/reactions/feliz-natal-video.mp4",
         "mime": "video/mp4"

@@ -10,6 +10,38 @@
   },
   "reactions": [
     {
+      "id": "feliz-natal",
+      "label": "feliz natal",
+      "sizePct": 100,
+      "visualDurationMs": 4100,
+      "audioDurationMs": 4100,
+      "transparencyPct": 25,
+      "videoMuted": false,
+      "mp3VolumePct": 65,
+      "video": {
+        "path": "assets/reactions/feliz-natal-video.mp4",
+        "mime": "video/mp4"
+      },
+      "audio": {
+        "path": "assets/reactions/feliz-natal-audio.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
+      "id": "don-t-you-feel-jolly",
+      "label": "don't you feel jolly?",
+      "sizePct": 75,
+      "visualDurationMs": 5000,
+      "audioDurationMs": 5000,
+      "transparencyPct": 60,
+      "videoMuted": false,
+      "mp3VolumePct": 100,
+      "video": {
+        "path": "assets/reactions/don-t-you-feel-jolly-video.mp4",
+        "mime": "video/mp4"
+      }
+    },
+    {
       "id": "arthur",
       "label": "arthur esvael",
       "sizePct": 100,
@@ -103,20 +135,6 @@
       "audio": {
         "path": "assets/reactions/tu-e-sarna.mp3",
         "mime": "audio/mpeg"
-      }
-    },
-    {
-      "id": "don-t-you-feel-jolly",
-      "label": "don't you feel jolly?",
-      "sizePct": 75,
-      "visualDurationMs": 5000,
-      "audioDurationMs": 5000,
-      "transparencyPct": 60,
-      "videoMuted": false,
-      "mp3VolumePct": 100,
-      "video": {
-        "path": "assets/reactions/don-t-you-feel-jolly-video.mp4",
-        "mime": "video/mp4"
       }
     }
   ]

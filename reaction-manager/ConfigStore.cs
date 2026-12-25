@@ -119,6 +119,12 @@ public static class ConfigStore
         r.ImageFadeMs = null;
 
         r.TransparencyPct = Math.Clamp(r.TransparencyPct, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
+        // Video sound: explicit choice, persisted for video reactions. Legacy
+        // configs without `videoMuted` keep the old rule (muted when there is
+        // an MP3). Image/GIF reactions have no video and omit the field.
+        if (r.Video is not null) r.VideoMuted ??= r.Audio is not null;
+        else r.VideoMuted = null;
+        r.Mp3VolumePct = Math.Clamp(r.Mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
         if (r.Image is not null) { r.Image.Path = (r.Image.Path ?? "").Replace('\\', '/'); r.Image.Mime ??= ""; }
         if (r.Video is not null) { r.Video.Path = (r.Video.Path ?? "").Replace('\\', '/'); r.Video.Mime ??= ""; }
         if (r.Audio is not null) { r.Audio.Path = (r.Audio.Path ?? "").Replace('\\', '/'); r.Audio.Mime ??= ""; }

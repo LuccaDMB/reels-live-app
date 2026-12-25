@@ -454,7 +454,7 @@
         window.ReelsAudio?.playReactionAudio(url, () => {
           if (activeReactionAudioSeq === seq) activeReactionAudioSeq = 0;
           chrome.runtime.sendMessage({ type: 'REACTION_AUDIO_ENDED', reaction, seq }).catch(() => {});
-        }, Number(msg.maxMs) || 0);
+        }, Number(msg.maxMs) || 0, msg.volume);
       }
       sendResponse({ ok: true });
       return true;

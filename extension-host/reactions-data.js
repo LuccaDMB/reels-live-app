@@ -17,6 +17,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
+      "mp3VolumePct": 100,
       "image": {
         "path": "assets/reactions/arthur-esvael.jpg",
         "mime": "image/jpeg"
@@ -33,6 +34,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 2000,
       "audioDurationMs": 2000,
       "transparencyPct": 60,
+      "videoMuted": false,
+      "mp3VolumePct": 100,
       "video": {
         "path": "assets/reactions/show-de-bola.mp4",
         "mime": "video/mp4"
@@ -45,6 +48,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 2000,
       "audioDurationMs": 2000,
       "transparencyPct": 60,
+      "mp3VolumePct": 100,
       "image": {
         "path": "assets/reactions/fica-caladinha.jpg",
         "mime": "image/jpeg"
@@ -61,6 +65,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 4000,
       "audioDurationMs": 8000,
       "transparencyPct": 60,
+      "mp3VolumePct": 100,
       "image": {
         "path": "assets/reactions/jade-alert.gif",
         "mime": "image/gif"
@@ -77,6 +82,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 6000,
       "audioDurationMs": 6000,
       "transparencyPct": 60,
+      "videoMuted": false,
+      "mp3VolumePct": 100,
       "video": {
         "path": "assets/reactions/os-anoes-estao-com-alzheimer.mp4",
         "mime": "video/mp4"
@@ -89,6 +96,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
+      "mp3VolumePct": 100,
       "image": {
         "path": "assets/reactions/tu-e-sarna.jpg",
         "mime": "image/jpeg"
@@ -105,6 +113,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
+      "videoMuted": false,
+      "mp3VolumePct": 100,
       "video": {
         "path": "assets/reactions/don-t-you-feel-jolly-video.mp4",
         "mime": "video/mp4"

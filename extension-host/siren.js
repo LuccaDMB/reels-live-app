@@ -265,7 +265,7 @@
     reactionEl = null;
   }
 
-  function playReactionAudio(src, onEnded, maxMs) {
+  function playReactionAudio(src, onEnded, maxMs, volume) {
     stopReactionAudio();
     let finished = false;
     const finish = () => {
@@ -287,7 +287,9 @@
       const el = new Audio(src);
       reactionEl = el;
       el.preload = 'auto';
-      el.volume = 1;
+      // MP3 volume (0-1): 100% -> 1, 0% -> muted MP3; default 1 when absent.
+      const vol = Number(volume);
+      el.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 1;
       el.onended = finish;
       el.onerror = finish;
       if (maxMs > 0) reactionStopTimer = setTimeout(finish, maxMs);

@@ -45,11 +45,16 @@ public sealed class ReactionEditDialog : Form
     private readonly TextBox _txtAudio = new();
     private readonly Button _btnAudio = new();
     private readonly Button _btnRemoveAudio = new();
+    private readonly Button _btnToggleMute = new();
     private readonly PictureBox _picPreview = new();
     private readonly Label _lblTypeDesc = new();
+    private readonly TrackBar _trackMp3Volume = new();
+    private readonly Label _lblMp3VolumeValue = new();
     private readonly Button _btnPreview = new();
     private readonly Button _btnOk = new();
     private readonly Button _btnCancel = new();
+    private bool _videoMuted;
+    private int _mp3VolumePct = ReactionTypes.DefaultMp3VolumePct;
 
     public ReactionDraft? ResultDraft { get; private set; }
 
@@ -64,6 +69,10 @@ public sealed class ReactionEditDialog : Form
         _pendingOverlaySource = pendingOverlaySource;
         _pickedVisual = _draft.NewVideoSource ?? _draft.NewImageSource;
         _pickedAudio = _draft.NewAudioSource;
+        // Explicit video-sound choice; legacy drafts without it default to
+        // muted only when they already had an MP3 paired with the video.
+        _videoMuted = _draft.Def.VideoMuted ?? (_draft.Def.Video is not null && _draft.Def.Audio is not null);
+        _mp3VolumePct = Math.Clamp(_draft.Def.Mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
 
         BuildUi();
         LoadDraft();
@@ -89,7 +98,7 @@ public sealed class ReactionEditDialog : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(760, 648);
+        ClientSize = new Size(760, 684);
         Font = new Font("Segoe UI", 9.5f);
         BackColor = Color.FromArgb(248, 249, 251);
 
@@ -152,7 +161,7 @@ public sealed class ReactionEditDialog : Form
 
         _grpFiles.Text = "Arquivos da reação (imagem/GIF/vídeo + MP3 opcional)";
         _grpFiles.Location = new Point(20, 206);
-        _grpFiles.Size = new Size(720, 310);
+        _grpFiles.Size = new Size(720, 348);
         _grpFiles.BackColor = Color.White;
         Controls.Add(_grpFiles);
 
@@ -186,6 +195,15 @@ public sealed class ReactionEditDialog : Form
         _btnRemoveAudio.Click += (_, _) => RemoveAudio();
         _grpFiles.Controls.Add(_btnRemoveAudio);
 
+        // Explicit video-sound toggle: video with its own sound vs muted
+        // (looping silently). Independent from the optional MP3.
+        _btnToggleMute.Location = new Point(240, 98);
+        _btnToggleMute.Size = new Size(228, 30);
+        _btnToggleMute.UseVisualStyleBackColor = true;
+        _btnToggleMute.Click += (_, _) => ToggleVideoMute();
+        _tips.SetToolTip(_btnToggleMute, "Alterna entre vídeo com o próprio som e vídeo mudo (em loop), com ou sem MP3.");
+        _grpFiles.Controls.Add(_btnToggleMute);
+
         _picPreview.Location = new Point(114, 140);
         _picPreview.Size = new Size(188, 106);
         _picPreview.BorderStyle = BorderStyle.FixedSingle;
@@ -205,37 +223,75 @@ public sealed class ReactionEditDialog : Form
         _lblMediaDurations.TextAlign = ContentAlignment.MiddleLeft;
         _grpFiles.Controls.Add(_lblMediaDurations);
 
+        // MP3 volume slider (0% = muted MP3, 100% = full volume).
+        var lblMp3Volume = new Label
+        {
+            Text = "Volume do MP3:",
+            Location = new Point(14, 304),
+            Size = new Size(96, 24),
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true
+        };
+        _grpFiles.Controls.Add(lblMp3Volume);
+        _trackMp3Volume.Location = new Point(114, 298);
+        _trackMp3Volume.Size = new Size(300, 32);
+        _trackMp3Volume.AutoSize = false;
+        _trackMp3Volume.Minimum = ReactionTypes.MinMp3VolumePct;
+        _trackMp3Volume.Maximum = ReactionTypes.MaxMp3VolumePct;
+        _trackMp3Volume.TickFrequency = 10;
+        _trackMp3Volume.SmallChange = 5;
+        _trackMp3Volume.LargeChange = 10;
+        _trackMp3Volume.TickStyle = TickStyle.None;
+        _trackMp3Volume.Value = _mp3VolumePct;
+        _trackMp3Volume.ValueChanged += (_, _) =>
+        {
+            _mp3VolumePct = Math.Clamp(_trackMp3Volume.Value, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
+            _lblMp3VolumeValue.Text = _mp3VolumePct + "%";
+        };
+        _tips.SetToolTip(_trackMp3Volume, "Volume do áudio MP3 (0% = mudo, 100% = volume total). Não altera o som próprio do vídeo.");
+        _grpFiles.Controls.Add(_trackMp3Volume);
+        _lblMp3VolumeValue.Location = new Point(420, 304);
+        _lblMp3VolumeValue.Size = new Size(56, 24);
+        _lblMp3VolumeValue.TextAlign = ContentAlignment.MiddleLeft;
+        _lblMp3VolumeValue.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        _lblMp3VolumeValue.ForeColor = Color.FromArgb(30, 41, 59);
+        _lblMp3VolumeValue.Text = _mp3VolumePct + "%";
+        _grpFiles.Controls.Add(_lblMp3VolumeValue);
+        var lblMp3VolumeHint = MakeLabel("0% = mudo · 100% = volume total", 480, 304, 226);
+        lblMp3VolumeHint.ForeColor = Color.FromArgb(100, 106, 118);
+        _grpFiles.Controls.Add(lblMp3VolumeHint);
+
         _btnVisual.Click += (_, _) => PickVisual();
         _btnAudio.Click += (_, _) => PickAudio();
 
         var lblFoot = new Label
         {
-            Location = new Point(20, 520),
-            Size = new Size(720, 72),
+            Location = new Point(20, 560),
+            Size = new Size(720, 64),
             ForeColor = Color.FromArgb(100, 106, 118),
-            Text = "Escolha uma imagem, GIF ou vídeo e, se quiser, um MP3. Vídeo com MP3 toca em loop sem o som próprio; " +
-                   "sem MP3, o vídeo toca com o próprio som. A duração imagem/vídeo controla a mídia e o overlay; " +
-                   "a duração áudio controla o MP3 (pode continuar depois). A transparência vale para a mídia da reação."
+            Text = "Escolha uma imagem, GIF ou vídeo e, se quiser, um MP3. O botão 'Som do vídeo' alterna entre vídeo com som e " +
+                   "vídeo mudo (em loop), com ou sem MP3. A duração imagem/vídeo controla a mídia e o overlay; duração áudio e " +
+                   "volume controlam o MP3."
         };
         Controls.Add(lblFoot);
 
-        _btnPreview.Location = new Point(20, 598);
+        _btnPreview.Location = new Point(20, 632);
         _btnPreview.Size = new Size(190, 34);
         _btnPreview.Text = "▶ Pré-visualizar";
         _btnPreview.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         _btnPreview.UseVisualStyleBackColor = true;
         _btnPreview.Click += (_, _) => Preview();
-        _tips.SetToolTip(_btnPreview, "Abre uma janela de pré-visualização com os arquivos e valores atuais (tamanho, transparência, overlay e durações).");
+        _tips.SetToolTip(_btnPreview, "Abre uma janela de pré-visualização com os arquivos e valores atuais (tamanho, som do vídeo, volume do MP3, transparência, overlay e durações).");
         Controls.Add(_btnPreview);
 
-        _btnOk.Location = new Point(470, 598);
+        _btnOk.Location = new Point(470, 632);
         _btnOk.Size = new Size(168, 34);
         _btnOk.Text = _isNew ? "Adicionar" : "Salvar";
         _btnOk.UseVisualStyleBackColor = true;
         _btnOk.Click += (_, _) => OnOk();
         Controls.Add(_btnOk);
 
-        _btnCancel.Location = new Point(648, 598);
+        _btnCancel.Location = new Point(648, 632);
         _btnCancel.Size = new Size(92, 34);
         _btnCancel.Text = "Cancelar";
         _btnCancel.DialogResult = DialogResult.Cancel;
@@ -264,6 +320,8 @@ public sealed class ReactionEditDialog : Form
         _numAudioDuration.Value = Math.Round(audioSeconds, 1);
 
         _numTransparency.Value = Math.Clamp(_draft.Def.TransparencyPct, (int)_numTransparency.Minimum, (int)_numTransparency.Maximum);
+        _trackMp3Volume.Value = Math.Clamp(_mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
+        _lblMp3VolumeValue.Text = _mp3VolumePct + "%";
         UpdateVisibility();
         UpdatePathBoxes();
     }
@@ -299,17 +357,31 @@ public sealed class ReactionEditDialog : Form
         _btnRemoveAudio.Visible = hasAudio;
         _tips.SetToolTip(_btnRemoveAudio, "Remove o MP3 desta reação.");
 
+        // The video-sound button appears only for videos; the user chooses
+        // between video with its own sound and muted (looping) video.
+        _btnToggleMute.Visible = isVideo;
+        _btnToggleMute.Text = _videoMuted ? "Som do vídeo: mudo (ativar)" : "Som do vídeo: ligado (mutar)";
+
+        _trackMp3Volume.Enabled = hasAudio;
+
         if (!hasVisual)
         {
-            _lblTypeDesc.Text = "Escolha uma imagem, GIF ou vídeo.\n\nO áudio MP3 é opcional: com um vídeo, o MP3 toca junto " +
-                                "e o vídeo fica em loop sem o som próprio automaticamente.";
+            _lblTypeDesc.Text = "Escolha uma imagem, GIF ou vídeo.\n\nO MP3 é opcional. Com vídeo, o botão 'Som do vídeo' " +
+                                "escolhe entre vídeo com som e vídeo mudo (em loop), com ou sem MP3.";
         }
         else
         {
-            _lblTypeDesc.Text = ReactionTypes.DisplayName(hasAudio) + "\n\n" + ReactionTypes.Description(isVideo, hasAudio);
+            _lblTypeDesc.Text = ReactionTypes.DisplayName(hasAudio) + "\n\n" +
+                                ReactionTypes.Description(isVideo, hasAudio, _videoMuted);
         }
         UpdateDurationInfo();
         UpdatePreview();
+    }
+
+    private void ToggleVideoMute()
+    {
+        _videoMuted = !_videoMuted;
+        UpdateVisibility();
     }
 
     private void UpdateDurationInfo()
@@ -502,6 +574,8 @@ public sealed class ReactionEditDialog : Form
             AudioDurationMs = (int)Math.Round(_numAudioDuration.Value * 1000m),
             SizePct = _cboSize.SelectedItem is SizeChoice sc ? sc.Pct : 100,
             TransparencyPct = (int)_numTransparency.Value,
+            VideoMuted = _videoMuted,
+            Mp3VolumePct = Math.Clamp(_mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct),
             OverlayPath = ResolvePreviewOverlayPath(),
             OverlaySizePct = _overlay?.SizePct ?? 100,
             OverlayOpacityPct = _overlay?.OpacityPct ?? 100
@@ -593,6 +667,8 @@ public sealed class ReactionEditDialog : Form
         result.Def.VisualDurationMs = visualDurationMs;
         result.Def.AudioDurationMs = audioDurationMs;
         result.Def.TransparencyPct = (int)_numTransparency.Value;
+        result.Def.VideoMuted = isVideo ? _videoMuted : null;
+        result.Def.Mp3VolumePct = Math.Clamp(_mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
         result.Def.DurationMs = null;
         result.Def.ImageFadeMs = null;
         result.NewImageSource = null;

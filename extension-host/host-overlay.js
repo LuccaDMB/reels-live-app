@@ -53,12 +53,21 @@
   const DEFAULT_REACTION_TRANSPARENCY_PCT = 60;
   const MIN_REACTION_TRANSPARENCY_PCT = 0;
   const MAX_REACTION_TRANSPARENCY_PCT = 90;
+  const DEFAULT_REACTION_MP3_VOLUME_PCT = 100;
+  const MIN_REACTION_MP3_VOLUME_PCT = 0;
+  const MAX_REACTION_MP3_VOLUME_PCT = 100;
   const REACTION_MEDIA = {};
   function normalizeTransparencyPct(value) {
     if (value === undefined || value === null || value === '') return DEFAULT_REACTION_TRANSPARENCY_PCT;
     const n = Number(value);
     if (!Number.isFinite(n)) return DEFAULT_REACTION_TRANSPARENCY_PCT;
     return Math.min(MAX_REACTION_TRANSPARENCY_PCT, Math.max(MIN_REACTION_TRANSPARENCY_PCT, n));
+  }
+  function normalizeMp3VolumePct(value) {
+    if (value === undefined || value === null || value === '') return DEFAULT_REACTION_MP3_VOLUME_PCT;
+    const n = Number(value);
+    if (!Number.isFinite(n)) return DEFAULT_REACTION_MP3_VOLUME_PCT;
+    return Math.min(MAX_REACTION_MP3_VOLUME_PCT, Math.max(MIN_REACTION_MP3_VOLUME_PCT, n));
   }
   function positiveMs(value) {
     const n = Number(value);
@@ -75,13 +84,20 @@
     const legacyImageFadeMs = positiveMs(entry.imageFadeMs);
     const visualDurationMs = positiveMs(entry.visualDurationMs) || legacyImageFadeMs || legacyDurationMs || DEFAULT_REACTION_MS;
     const audioDurationMs = positiveMs(entry.audioDurationMs) || legacyDurationMs || DEFAULT_REACTION_MS;
+    const mp3VolumePct = normalizeMp3VolumePct(entry.mp3VolumePct);
+    // `videoMuted` is the explicit user choice: true = muted video (loops
+    // silently), false = video plays its own sound. Legacy configs without the
+    // field keep the old rule: muted when there is an MP3 (or the old
+    // `muted-video-mp3` type).
+    const videoMuted = entry.videoMuted === true ||
+      (entry.videoMuted == null && (hasAudio || entry.type === 'muted-video-mp3'));
     REACTION_MEDIA[entry.id] = {
       kind: hasVideo ? 'video' : 'image',
       videoPath: hasVideo ? entry.video.path : '',
       hasAudio,
-      // Video + MP3 loops the video muted; a video without MP3 plays its own
-      // sound. `type === 'muted-video-mp3'` keeps old configs playing muted.
-      mutedVideo: hasVideo && (hasAudio || entry.type === 'muted-video-mp3'),
+      mutedVideo: hasVideo && videoMuted,
+      mp3VolumePct,
+      mp3Volume: mp3VolumePct / 100,
       sizePct: Math.min(100, Math.max(5, Number(entry.sizePct) || 100)),
       visualDurationMs,
       audioDurationMs,
@@ -807,10 +823,12 @@
   // ---------------------------------------------------------------------------
   // REAÇÕES: centered media with per-reaction transparency (default 60% =>
   // 40% opacity). The image/GIF/video (and the global overlay) stays on screen
-  // for `visualDurationMs`; the MP3 plays in the offscreen audio engine capped
-  // at `audioDurationMs` and may continue after the visual fades. The reaction
-  // ends when both are done. Video plays its own sound once and hides when it
-  // ends or at the end of the visual duration. Always auto-fade, no manual close.
+  // screen for `visualDurationMs`; the MP3 plays in the offscreen audio engine
+  // capped at `audioDurationMs` (with `mp3VolumePct` volume) and may continue
+  // after the visual fades. The reaction ends when both are done. A muted video
+  // (`videoMuted: true`) loops silently; a video with sound (`videoMuted: false`)
+  // plays once with its own sound and hides when it ends or at the end of the
+  // visual duration. Always auto-fade, no manual close.
   // ---------------------------------------------------------------------------
   function getReactEls() {
     return {
@@ -964,7 +982,8 @@
     const spec = REACTION_MEDIA[reaction];
     const { video } = getReactEls();
     if (!video || !spec?.videoPath) return;
-    // muted-video+mp3: video is muted + loops while the offscreen mp3 plays.
+    // Muted video (`mutedVideo`): video is muted + loops while the optional
+    // offscreen MP3 plays. Otherwise the video plays once with its own sound.
     const muted = !!spec.mutedVideo;
     const loop = !!spec.mutedVideo;
     const readyCheck = () => currentReaction === reaction && reactActive && reactVisualActive;

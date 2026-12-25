@@ -16,6 +16,10 @@ public sealed class PreviewSpec
     public int AudioDurationMs { get; set; } = ReactionTypes.DefaultAudioDurationMs;
     public int SizePct { get; set; } = 100;
     public int TransparencyPct { get; set; } = ReactionTypes.DefaultTransparencyPct;
+    // Video sound choice: true = muted (loops silently), false = own sound.
+    public bool VideoMuted { get; set; }
+    // MP3 volume 0-100 (100 = full volume).
+    public int Mp3VolumePct { get; set; } = ReactionTypes.DefaultMp3VolumePct;
     public string? OverlayPath { get; set; }
     public int OverlaySizePct { get; set; } = 100;
     public int OverlayOpacityPct { get; set; } = 100;
@@ -24,11 +28,13 @@ public sealed class PreviewSpec
     public bool HasVideo => HasVisual && ReactionTypes.IsVideoFile(VisualPath!);
     public bool HasAudio => !string.IsNullOrWhiteSpace(AudioPath);
     public bool HasOverlay => !string.IsNullOrWhiteSpace(OverlayPath);
+    public bool EffectiveVideoMuted => HasVideo && VideoMuted;
 
     public int EffectiveVisualMs => VisualDurationMs > 0 ? VisualDurationMs : ReactionTypes.DefaultVisualDurationMs;
     public int EffectiveAudioMs => AudioDurationMs > 0 ? AudioDurationMs : ReactionTypes.DefaultAudioDurationMs;
     public int EffectiveSizePct => Math.Clamp(SizePct, 5, 100);
     public int EffectiveTransparencyPct => Math.Clamp(TransparencyPct, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
+    public int EffectiveMp3VolumePct => Math.Clamp(Mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
     public int EffectiveOverlaySizePct => Math.Clamp(OverlaySizePct, 5, 100);
     public int EffectiveOverlayOpacityPct => Math.Clamp(OverlayOpacityPct, 1, 100);
 }
@@ -49,17 +55,20 @@ public static class ReactionPreview
     {
         var label = string.IsNullOrWhiteSpace(spec.Label) ? "Reação" : spec.Label.Trim();
         var hasAudio = spec.HasAudio;
+        var videoMuted = spec.EffectiveVideoMuted;
         var json = JsonSerializer.Serialize(new
         {
             label,
             visualUrl = spec.HasVisual ? FileUrl(spec.VisualPath!) : "",
             isVideo = spec.HasVideo,
+            videoMuted,
             audioUrl = hasAudio ? FileUrl(spec.AudioPath!) : "",
             overlayUrl = spec.HasOverlay ? FileUrl(spec.OverlayPath!) : "",
             visualMs = spec.EffectiveVisualMs,
             audioMs = spec.EffectiveAudioMs,
             sizePct = spec.EffectiveSizePct,
             opacity = (100 - spec.EffectiveTransparencyPct) / 100.0,
+            mp3Volume = spec.EffectiveMp3VolumePct / 100.0,
             overlaySizePct = spec.EffectiveOverlaySizePct,
             overlayOpacity = spec.EffectiveOverlayOpacityPct / 100.0,
             displayName = ReactionTypes.DisplayName(hasAudio),
@@ -67,7 +76,10 @@ public static class ReactionPreview
         }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.Default });
 
         var summary = "Imagem/Vídeo " + ReactionTypes.FormatDuration(spec.EffectiveVisualMs) +
-                      (hasAudio ? " · MP3 " + ReactionTypes.FormatDuration(spec.EffectiveAudioMs) : " · sem MP3") +
+                      (hasAudio
+                          ? " · MP3 " + ReactionTypes.FormatDuration(spec.EffectiveAudioMs) + " (" + spec.EffectiveMp3VolumePct + "%)"
+                          : " · sem MP3") +
+                      (spec.HasVideo ? (videoMuted ? " · vídeo mudo" : " · vídeo com som") : "") +
                       (spec.HasOverlay ? " · overlay " + spec.EffectiveOverlaySizePct + "%" : " · sem overlay");
 
         return HtmlTemplate
@@ -420,10 +432,10 @@ public static class ReactionPreview
     }
 
     function startVideo(mySeq) {
-      // A video with an MP3 loops muted while the MP3 plays; without an MP3 the
-      // video plays once with its own sound.
-      const muted = !!CFG.hasAudio;
-      const loop = !!CFG.hasAudio;
+      // Muted video loops without sound; unmuted video plays once with its own
+      // sound (the MP3, when present, plays alongside either way).
+      const muted = !!CFG.videoMuted;
+      const loop = !!CFG.videoMuted;
       video.onended = function () {
         if (!loop && seq === mySeq && active && visualActive) finishVisual();
       };
@@ -455,6 +467,8 @@ public static class ReactionPreview
         const el = new Audio();
         audioEl = el;
         el.preload = 'auto';
+        const volume = Number(CFG.mp3Volume);
+        el.volume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1;
         el.onended = function () {
           if (seq === mySeq) finishAudio(mySeq);
         };

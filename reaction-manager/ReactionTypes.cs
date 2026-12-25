@@ -15,13 +15,24 @@ public static class ReactionTypes
     public const int MinTransparencyPct = 0;
     public const int MaxTransparencyPct = 90;
 
+    // MP3 volume percentage (0 = muted MP3, 100 = full volume).
+    public const int DefaultMp3VolumePct = 100;
+    public const int MinMp3VolumePct = 0;
+    public const int MaxMp3VolumePct = 100;
+
     // A reaction is just an image/GIF/video ("Imagem/Vídeo") with an optional MP3.
     public static string DisplayName(bool hasAudio) => hasAudio ? "Imagem/Vídeo + MP3" : "Imagem/Vídeo";
 
-    public static string Description(bool hasVideo, bool hasAudio)
+    // `videoMuted` is the user's choice for the video's own sound: true = muted
+    // (loops silently), false = plays its own sound; MP3 is independent.
+    public static string Description(bool hasVideo, bool hasAudio, bool videoMuted)
     {
-        if (hasVideo && hasAudio)
-            return "O vídeo toca em loop sem o som próprio e o MP3 toca junto; o vídeo (e o overlay) fica na tela até a duração imagem/vídeo e o MP3 toca até a duração áudio.";
+        if (hasVideo && videoMuted && hasAudio)
+            return "O vídeo fica mudo e em loop enquanto o MP3 toca; o vídeo (e o overlay) fica na tela até a duração imagem/vídeo e o MP3 toca até a duração áudio.";
+        if (hasVideo && !videoMuted && hasAudio)
+            return "O vídeo toca com o próprio som (sem loop) e o MP3 toca junto; o vídeo (e o overlay) fica na tela até a duração imagem/vídeo (ou até o vídeo terminar) e o MP3 toca até a duração áudio.";
+        if (hasVideo && videoMuted)
+            return "O vídeo fica mudo e em loop (sem som) até a duração imagem/vídeo, junto com o overlay.";
         if (hasVideo)
             return "O vídeo toca com o próprio som e some quando termina ou no fim da duração imagem/vídeo.";
         if (hasAudio)

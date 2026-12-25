@@ -28,12 +28,17 @@ const REACTION_ASSETS = {};
 for (const entry of Array.isArray(REACTION_CONFIG.reactions) ? REACTION_CONFIG.reactions : []) {
   if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
   const audioDurationMs = Number(entry.audioDurationMs ?? entry.durationMs);
+  const volumeRaw = entry.mp3VolumePct;
+  const volumeNum = volumeRaw === undefined || volumeRaw === null || volumeRaw === '' ? 100 : Number(volumeRaw);
+  const mp3VolumePct = Number.isFinite(volumeNum) ? Math.min(100, Math.max(0, volumeNum)) : 100;
   REACTION_ASSETS[entry.id] = {
     label: String(entry.label || entry.id),
     image: entry.image?.path ? { path: entry.image.path, mime: entry.image.mime || 'image/png' } : null,
     video: entry.video?.path ? { path: entry.video.path, mime: entry.video.mime || 'video/mp4' } : null,
     audio: entry.audio?.path || null,
-    maxMs: Number.isFinite(audioDurationMs) && audioDurationMs > 0 ? audioDurationMs : 5000
+    maxMs: Number.isFinite(audioDurationMs) && audioDurationMs > 0 ? audioDurationMs : 5000,
+    mp3VolumePct,
+    volume: mp3VolumePct / 100
   };
 }
 const GLOBAL_OVERLAY_MEDIA = REACTION_CONFIG.overlay?.image?.path
@@ -668,7 +673,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     broadcastToOverlayTabs({ type: 'SHOW_REACTION', reaction, seq });
     ensureOffscreen().then(() => {
       if (entry.audio) {
-        chrome.runtime.sendMessage({ target: 'host-offscreen', type: 'PLAY_REACTION_AUDIO', reaction, seq, maxMs: entry.maxMs || 0 }).catch(() => {});
+        chrome.runtime.sendMessage({ target: 'host-offscreen', type: 'PLAY_REACTION_AUDIO', reaction, seq, maxMs: entry.maxMs || 0, volume: entry.volume }).catch(() => {});
       } else {
         chrome.runtime.sendMessage({ target: 'host-offscreen', type: 'STOP_REACTION_AUDIO' }).catch(() => {});
       }

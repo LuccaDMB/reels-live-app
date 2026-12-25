@@ -39,6 +39,15 @@ public sealed class ReactionDef
     // 0 = fully opaque, 60 = default (40% opacity, the legacy look), 90 = almost invisible.
     public int TransparencyPct { get; set; } = ReactionTypes.DefaultTransparencyPct;
 
+    // Video sound choice: true = muted video (loops silently), false = video
+    // plays its own sound. Null on image/GIF reactions (no video); legacy
+    // configs without this field default to muted when they have an MP3.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? VideoMuted { get; set; }
+
+    // MP3 playback volume, 0-100 (default 100 = full volume).
+    public int Mp3VolumePct { get; set; } = ReactionTypes.DefaultMp3VolumePct;
+
     // Legacy pre-split fields (read from old reactions.json, migrated by
     // ConfigStore.Normalize and never written to new configs).
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -64,6 +73,8 @@ public sealed class ReactionDef
         VisualDurationMs = VisualDurationMs,
         AudioDurationMs = AudioDurationMs,
         TransparencyPct = TransparencyPct,
+        VideoMuted = VideoMuted,
+        Mp3VolumePct = Mp3VolumePct,
         DurationMs = DurationMs,
         ImageFadeMs = ImageFadeMs,
         Image = Image?.Clone(),

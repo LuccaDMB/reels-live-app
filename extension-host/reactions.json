@@ -1,6 +1,13 @@
 {
   "version": 1,
-  "overlay": null,
+  "overlay": {
+    "image": {
+      "path": "assets/reactions/_overlay.png",
+      "mime": "image/png"
+    },
+    "sizePct": 100,
+    "opacityPct": 100
+  },
   "reactions": [
     {
       "id": "arthur",
@@ -89,6 +96,18 @@
       "audio": {
         "path": "assets/reactions/tu-e-sarna.mp3",
         "mime": "audio/mpeg"
+      }
+    },
+    {
+      "id": "don-t-you-feel-jolly",
+      "label": "don't you feel jolly?",
+      "type": "video",
+      "sizePct": 75,
+      "durationMs": 5000,
+      "transparencyPct": 60,
+      "video": {
+        "path": "assets/reactions/don-t-you-feel-jolly-video.mp4",
+        "mime": "video/mp4"
       }
     }
   ]

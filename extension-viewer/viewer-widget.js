@@ -165,6 +165,7 @@
           <button type="button" class="react-item" data-reaction="jadealert">4 - jade alert</button>
           <button type="button" class="react-item" data-reaction="anoes">5 - os anões estão com alzheimer</button>
           <button type="button" class="react-item" data-reaction="tuesarna">6 - tu é sarna</button>
+          <button type="button" class="react-item" data-reaction="don-t-you-feel-jolly">7 - don&#39;t you feel jolly?</button>
           <!-- REACTIONS_MENU_END -->
         </div>
         <div class="toast" id="toast"></div>

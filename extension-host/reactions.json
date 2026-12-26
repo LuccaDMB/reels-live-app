@@ -14,7 +14,7 @@
       "path": "assets/gem-fanart.gif",
       "mime": "image/gif"
     },
-    "volumePct": 100
+    "volumePct": 10
   },
   "gustavo": {
     "vid1": {
@@ -33,65 +33,19 @@
   },
   "reactions": [
     {
-      "id": "feliz-natal",
-      "label": "feliz natal",
-      "visualDurationMs": 4100,
-      "audioDurationMs": 4100,
-      "transparencyPct": 25,
-      "mp3VolumePct": 44,
-      "media": [
-        {
-          "path": "assets/reactions/feliz-natal-video.mp4",
-          "mime": "video/mp4",
-          "xPct": 50,
-          "yPct": 50,
-          "wPct": 100,
-          "hPct": 100,
-          "muted": false,
-          "volumePct": 100,
-          "transparencyPct": 25
-        }
-      ],
-      "audio": {
-        "path": "assets/reactions/feliz-natal-audio.mp3",
-        "mime": "audio/mpeg"
-      }
-    },
-    {
-      "id": "don-t-you-feel-jolly",
-      "label": "don't you feel jolly?",
-      "visualDurationMs": 5000,
-      "audioDurationMs": 5000,
-      "transparencyPct": 60,
-      "mp3VolumePct": 100,
-      "media": [
-        {
-          "path": "assets/reactions/don-t-you-feel-jolly-video.mp4",
-          "mime": "video/mp4",
-          "xPct": 50,
-          "yPct": 50,
-          "wPct": 75,
-          "hPct": 75,
-          "muted": false,
-          "volumePct": 100,
-          "transparencyPct": 60
-        }
-      ]
-    },
-    {
       "id": "arthur",
       "label": "arthur esvael",
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
-      "mp3VolumePct": 100,
+      "mp3VolumePct": 15,
       "media": [
         {
           "path": "assets/reactions/arthur-esvael.jpg",
           "mime": "image/jpeg",
           "xPct": 50,
           "yPct": 50,
-          "wPct": 100,
+          "wPct": 73.37,
           "hPct": 100,
           "transparencyPct": 60
         }
@@ -117,7 +71,7 @@
           "wPct": 100,
           "hPct": 100,
           "muted": false,
-          "volumePct": 100,
+          "volumePct": 20,
           "transparencyPct": 60
         }
       ]
@@ -126,18 +80,18 @@
       "id": "ficacaladinha",
       "label": "fica caladinha",
       "visualDurationMs": 2000,
-      "audioDurationMs": 2000,
+      "audioDurationMs": 1800,
       "transparencyPct": 60,
-      "mp3VolumePct": 100,
+      "mp3VolumePct": 3,
       "media": [
         {
           "path": "assets/reactions/fica-caladinha.jpg",
           "mime": "image/jpeg",
-          "xPct": 50,
+          "xPct": 32.21,
           "yPct": 50,
-          "wPct": 100,
-          "hPct": 100,
-          "transparencyPct": 60
+          "wPct": 31.41,
+          "hPct": 55.83,
+          "transparencyPct": 80
         }
       ],
       "audio": {
@@ -151,16 +105,16 @@
       "visualDurationMs": 4000,
       "audioDurationMs": 8000,
       "transparencyPct": 60,
-      "mp3VolumePct": 100,
+      "mp3VolumePct": 12,
       "media": [
         {
           "path": "assets/reactions/jade-alert.gif",
           "mime": "image/gif",
-          "xPct": 50,
-          "yPct": 50,
-          "wPct": 100,
-          "hPct": 100,
-          "transparencyPct": 60
+          "xPct": 32.08,
+          "yPct": 47.63,
+          "wPct": 31.07,
+          "hPct": 49.77,
+          "transparencyPct": 75
         }
       ],
       "audio": {
@@ -181,10 +135,10 @@
           "mime": "video/mp4",
           "xPct": 50,
           "yPct": 50,
-          "wPct": 100,
+          "wPct": 76.27,
           "hPct": 100,
           "muted": false,
-          "volumePct": 100,
+          "volumePct": 10,
           "transparencyPct": 60
         }
       ]
@@ -195,14 +149,14 @@
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
-      "mp3VolumePct": 100,
+      "mp3VolumePct": 10,
       "media": [
         {
           "path": "assets/reactions/tu-e-sarna.jpg",
           "mime": "image/jpeg",
-          "xPct": 50,
+          "xPct": 36.24,
           "yPct": 50,
-          "wPct": 100,
+          "wPct": 44.8,
           "hPct": 100,
           "transparencyPct": 60
         }

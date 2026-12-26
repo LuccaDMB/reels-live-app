@@ -64,10 +64,28 @@ public sealed class PreviewSpec
 public static class ReactionPreview
 {
     public const string AutoplayFlag = "--autoplay-policy=no-user-gesture-required";
+    public const string PreviewBackgroundResource = "ReactionManager.preview-bg.jpg";
 
     public static string PreviewDir => Path.Combine(Path.GetTempPath(), "ReelsLivePreview");
 
     public static string FileUrl(string path) => new Uri(Path.GetFullPath(path)).AbsoluteUri;
+
+    private static readonly Lazy<string> PreviewBackgroundLazy = new(LoadPreviewBackground);
+
+    /// <summary>
+    /// Data URI (embedded JPEG) of the Instagram Reels desktop screenshot used as
+    /// the preview window background; embedded so the exe stays self-contained.
+    /// </summary>
+    public static string PreviewBackgroundDataUri => PreviewBackgroundLazy.Value;
+
+    private static string LoadPreviewBackground()
+    {
+        using var stream = typeof(ReactionPreview).Assembly.GetManifestResourceStream(PreviewBackgroundResource);
+        if (stream is null) return "";
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray());
+    }
 
     private static string MediaCountSummary(List<PreviewMediaItem> items)
     {
@@ -143,6 +161,7 @@ public static class ReactionPreview
             .Replace("__LABEL__", WebUtility.HtmlEncode(label))
             .Replace("__DISPLAY__", WebUtility.HtmlEncode(ReactionTypes.DisplayName(hasAudio)))
             .Replace("__SUMMARY__", WebUtility.HtmlEncode(summary))
+            .Replace("__BG_URL__", PreviewBackgroundDataUri)
             .Replace("__CFG_JSON__", json);
     }
 
@@ -223,13 +242,17 @@ public static class ReactionPreview
 <title>__TITLE__</title>
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+  html { background-color: #0b0d12; }
   body {
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
     color: #e5e7eb;
-    background:
-      radial-gradient(circle at 20% 20%, rgba(56, 189, 248, .12), transparent 45%),
-      radial-gradient(circle at 80% 75%, rgba(168, 85, 247, .12), transparent 45%),
-      #0b0d12;
+    /* Embedded Instagram Reels desktop screenshot behind all reaction layers. */
+    background-color: #0b0d12;
+    background-image: url("__BG_URL__");
+    background-position: center center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
   }
   /* Same fade layers + per-item geometry as extension-host/host-overlay.js. */
   .react-layer {

@@ -12,4 +12,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="assets\preview-bg.jpg" LogicalName="ReactionManager.preview-bg.jpg" />
+  </ItemGroup>
+
 </Project>

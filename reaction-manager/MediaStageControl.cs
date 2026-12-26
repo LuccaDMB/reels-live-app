@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Text;
 
 namespace ReactionManager;
@@ -406,28 +407,21 @@ public sealed class MediaStageControl : Control
         g.FillRectangle(_boxFill, r);
         var state = g.Save();
         g.SetClip(clip);
-        if (item.IsVideo || item.Mime.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+        // Real miniature: the image/GIF itself or an actual still frame of the
+        // video, always fitted with object-fit: contain so the media keeps its
+        // own proportions inside the placement box.
+        var img = LoadVisual(item);
+        if (img is not null)
         {
-            var gr = g.BeginContainer();
+            DrawImageContained(g, img, r);
+        }
+        else if (item.IsVideo || item.Mime.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+        {
             DrawVideoPlaceholder(g, r, item, index);
-            g.EndContainer(gr);
         }
         else
         {
-            var img = LoadImage(item);
-            if (img is not null)
-            {
-                // Same as CSS object-fit: contain inside the item box.
-                var scale = Math.Min(r.Width / img.Width, r.Height / img.Height);
-                var iw = img.Width * scale;
-                var ih = img.Height * scale;
-                var dest = new RectangleF(r.X + (r.Width - iw) / 2f, r.Y + (r.Height - ih) / 2f, iw, ih);
-                g.DrawImage(img, dest);
-            }
-            else
-            {
-                DrawFilePlaceholder(g, r, item, index);
-            }
+            DrawFilePlaceholder(g, r, item, index);
         }
         g.Restore(state);
 
@@ -444,6 +438,28 @@ public sealed class MediaStageControl : Control
                 g.FillRectangle(_handleBrush, hr);
                 g.DrawRectangle(_selectedPen, hr.X, hr.Y, hr.Width, hr.Height);
             }
+        }
+    }
+
+    // Same as CSS object-fit: contain inside the item box (keeps true proportions).
+    private static void DrawImageContained(Graphics g, Image img, RectangleF box)
+    {
+        if (img.Width <= 0 || img.Height <= 0) return;
+        var scale = Math.Min(box.Width / img.Width, box.Height / img.Height);
+        var iw = img.Width * scale;
+        var ih = img.Height * scale;
+        var dest = new RectangleF(box.X + (box.Width - iw) / 2f, box.Y + (box.Height - ih) / 2f, iw, ih);
+        var oldInterp = g.InterpolationMode;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        try
+        {
+            using var attr = new ImageAttributes();
+            attr.SetWrapMode(WrapMode.TileFlipXY);
+            g.DrawImage(img, Rectangle.Round(dest), 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, attr);
+        }
+        finally
+        {
+            g.InterpolationMode = oldInterp;
         }
     }
 
@@ -496,13 +512,33 @@ public sealed class MediaStageControl : Control
         return p;
     }
 
-    private Image? LoadImage(MediaItem item)
+    private Image? LoadVisual(MediaItem item)
     {
         var src = SourceResolver?.Invoke(item);
         if (string.IsNullOrWhiteSpace(src) || !File.Exists(src)) return null;
         if (_imageCache.TryGetValue(src, out var cached)) return cached;
         Image? loaded = null;
-        try { loaded = ImagePreview.TryLoad(src); } catch { loaded = null; }
+        try
+        {
+            var isVideo = ReactionTypes.IsVideoFile(src) ||
+                          (!string.IsNullOrEmpty(item.Mime) && item.Mime.StartsWith("video/", StringComparison.OrdinalIgnoreCase));
+            if (isVideo)
+            {
+                // Real still frame of the video at its own aspect ratio.
+                loaded = MediaThumbnail.TryGetFrame(src);
+            }
+            else
+            {
+                loaded = ImagePreview.TryLoad(src);
+                // Image/GIF formats GDI+ cannot decode (e.g. WebP) still get a
+                // real miniature from the Shell thumbnail provider when available.
+                if (loaded is null) loaded = MediaThumbnail.TryGetFrame(src);
+            }
+        }
+        catch
+        {
+            loaded = null;
+        }
         _imageCache[src] = loaded;
         return loaded;
     }

@@ -39,7 +39,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
-      "mp3VolumePct": 15,
+      "mp3VolumePct": 10,
       "media": [
         {
           "path": "assets/reactions/arthur-esvael.jpg",
@@ -83,14 +83,14 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 2000,
       "audioDurationMs": 1800,
       "transparencyPct": 60,
-      "mp3VolumePct": 3,
+      "mp3VolumePct": 11,
       "media": [
         {
           "path": "assets/reactions/fica-caladinha.jpg",
           "mime": "image/jpeg",
           "xPct": 32.21,
           "yPct": 50,
-          "wPct": 31.41,
+          "wPct": 31.4,
           "hPct": 55.83,
           "transparencyPct": 80
         }
@@ -106,7 +106,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 4000,
       "audioDurationMs": 8000,
       "transparencyPct": 60,
-      "mp3VolumePct": 12,
+      "mp3VolumePct": 19,
       "media": [
         {
           "path": "assets/reactions/jade-alert.gif",
@@ -114,7 +114,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "xPct": 32.08,
           "yPct": 47.63,
           "wPct": 31.07,
-          "hPct": 49.77,
+          "hPct": 49.76,
           "transparencyPct": 75
         }
       ],

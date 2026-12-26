@@ -1,13 +1,6 @@
 {
   "version": 1,
-  "overlay": {
-    "image": {
-      "path": "assets/reactions/_overlay.png",
-      "mime": "image/png"
-    },
-    "sizePct": 100,
-    "opacityPct": 100
-  },
+  "overlay": null,
   "reactions": [
     {
       "id": "feliz-natal",

@@ -89,6 +89,111 @@ public static class ReactionPreview
         return "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray());
     }
 
+    // Edge app window chrome around the page content, in CSS pixels, measured
+    // on Windows with --app=... --window-size=W,H: innerWidth = W - 10 and
+    // innerHeight = H - 33 (window borders + title bar are inside W,H).
+    public const int EdgeChromeWidth = 10;
+    public const int EdgeChromeHeight = 33;
+
+    private static readonly Lazy<(int Width, int Height)> PreviewSizeLazy = new(LoadPreviewSize);
+
+    private static (int Width, int Height) LoadPreviewSize()
+    {
+        try
+        {
+            using var stream = typeof(ReactionPreview).Assembly.GetManifestResourceStream(PreviewBackgroundResource);
+            if (stream is not null)
+            {
+                using var img = Image.FromStream(stream);
+                if (img.Width > 0 && img.Height > 0) return (img.Width, img.Height);
+            }
+        }
+        catch { }
+        return (2000, 993);
+    }
+
+    /// <summary>
+    /// Native pixel size of the embedded Instagram Reels print. The preview is
+    /// WYSIWYG over this print, so its proportion is the print's own proportion
+    /// (2000:993, about 2.014:1) — not 16:9.
+    /// </summary>
+    public static (int Width, int Height) PreviewSize => PreviewSizeLazy.Value;
+
+    /// <summary>Width / height of the preview composition (the print's real aspect).</summary>
+    public static double PreviewAspect => PreviewSize.Width / (double)PreviewSize.Height;
+
+    /// <summary>Largest page-content size with the preview's real proportion that fits the given area.</summary>
+    public static (double Width, double Height) FitPreviewContent(double availWidth, double availHeight)
+    {
+        var aspect = PreviewAspect;
+        if (!double.IsFinite(availWidth) || availWidth <= 0) availWidth = PreviewSize.Width;
+        if (!double.IsFinite(availHeight) || availHeight <= 0) availHeight = PreviewSize.Height;
+        return availWidth / availHeight > aspect
+            ? (availHeight * aspect, availHeight)
+            : (availWidth, availWidth / aspect);
+    }
+
+    /// <summary>Window text scale (Windows Settings > Accessibility > Text size); 1.0 when default/absent.</summary>
+    public static double ReadTextScaleFactor()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Accessibility");
+            var raw = key?.GetValue("TextScaleFactor");
+            if (raw is not null && int.TryParse(Convert.ToString(raw), out var pct) && pct > 0)
+                return Math.Clamp(pct / 100.0, 1.0, 3.0);
+        }
+        catch { }
+        return 1.0;
+    }
+
+    /// <summary>
+    /// CSS pixels per physical pixel in the Edge app window: the display scale
+    /// (DeviceDpi / 96) times the Windows text scale, which Edge also applies
+    /// to page zoom (e.g. 175% display x 125% text = 2.1875). Edge's
+    /// --window-size / --window-position are given in these CSS pixels.
+    /// </summary>
+    public static double EdgeScale(double dpiScale, double textScale)
+    {
+        var d = double.IsFinite(dpiScale) && dpiScale > 0 ? dpiScale : 1.0;
+        var t = double.IsFinite(textScale) && textScale > 0 ? Math.Max(1.0, textScale) : 1.0;
+        return d * t;
+    }
+
+    /// <summary>
+    /// Outer Edge app window (position + size in Edge CSS pixels) so the page
+    /// content opens as large as possible, centered, in the preview's full
+    /// proportion, compensating for the Edge window chrome.
+    /// </summary>
+    public static (int X, int Y, int Width, int Height) FitPreviewWindow(int areaX, int areaY, int areaWidth, int areaHeight)
+    {
+        var chromeW = EdgeChromeWidth;
+        var chromeH = EdgeChromeHeight;
+        var availW = Math.Max(320.0, areaWidth - chromeW);
+        var availH = Math.Max(180.0, areaHeight - chromeH);
+        var (contentW, contentH) = FitPreviewContent(availW, availH);
+        var outerW = Math.Min(areaWidth, (int)Math.Round(contentW) + chromeW);
+        var outerH = Math.Min(areaHeight, (int)Math.Round(contentH) + chromeH);
+        var x = areaX + Math.Max(0, (areaWidth - outerW) / 2);
+        var y = areaY + Math.Max(0, (areaHeight - outerH) / 2);
+        return (x, y, outerW, outerH);
+    }
+
+    /// <summary>
+    /// Same as <see cref="FitPreviewWindow"/> for a physical-pixel working area
+    /// (e.g. Screen.WorkingArea) with the display and text scales.
+    /// </summary>
+    public static (int X, int Y, int Width, int Height) FitPreviewWindowForScreen(
+        int areaX, int areaY, int areaWidth, int areaHeight, double dpiScale, double textScale)
+    {
+        var scale = EdgeScale(dpiScale, textScale);
+        var cssX = (int)Math.Round(areaX / scale);
+        var cssY = (int)Math.Round(areaY / scale);
+        var cssW = Math.Max(320, (int)Math.Round(areaWidth / scale));
+        var cssH = Math.Max(180, (int)Math.Round(areaHeight / scale));
+        return FitPreviewWindow(cssX, cssY, cssW, cssH);
+    }
+
     private static string MediaCountSummary(List<PreviewMediaItem> items)
     {
         var videos = items.Count(PreviewSpec.IsVideoItem);
@@ -182,9 +287,12 @@ public static class ReactionPreview
         return candidates.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p));
     }
 
-    public static string BuildEdgeArguments(string htmlUrl, string profileDir, int width = 1280, int height = 800) =>
-        $"--app=\"{htmlUrl}\" --user-data-dir=\"{profileDir}\" {AutoplayFlag} --allow-file-access-from-files " +
-        $"--no-first-run --no-default-browser-check --disable-features=Translate --window-size={width},{height}";
+    public static string BuildEdgeArguments(string htmlUrl, string profileDir, int width = 1280, int height = 664, int? windowX = null, int? windowY = null)
+    {
+        var pos = windowX is int x && windowY is int y ? $" --window-position={x},{y}" : "";
+        return $"--app=\"{htmlUrl}\" --user-data-dir=\"{profileDir}\" {AutoplayFlag} --allow-file-access-from-files " +
+               $"--no-first-run --no-default-browser-check --disable-features=Translate --window-size={width},{height}{pos}";
+    }
 
     public static string WriteTempHtml(PreviewSpec spec, string? previewDir = null)
     {
@@ -208,8 +316,12 @@ public static class ReactionPreview
         return path;
     }
 
-    /// <summary>Opens the preview window. Returns the generated HTML path.</summary>
-    public static string Open(PreviewSpec spec, Action<string>? log = null)
+    /// <summary>
+    /// Opens the preview window at its full proportion (the print's aspect),
+    /// as large as the primary screen's working area allows. Returns the
+    /// generated HTML path.
+    /// </summary>
+    public static string Open(PreviewSpec spec, Action<string>? log = null, double dpiScale = 1.0)
     {
         var htmlPath = WriteTempHtml(spec);
         var url = new Uri(htmlPath).AbsoluteUri;
@@ -220,10 +332,12 @@ public static class ReactionPreview
             {
                 var profileDir = Path.Combine(PreviewDir, "edge-profile");
                 Directory.CreateDirectory(profileDir);
+                var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+                var win = FitPreviewWindowForScreen(area.X, area.Y, area.Width, area.Height, dpiScale, ReadTextScaleFactor());
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = edge,
-                    Arguments = BuildEdgeArguments(url, profileDir),
+                    Arguments = BuildEdgeArguments(url, profileDir, win.Width, win.Height, win.X, win.Y),
                     UseShellExecute = false
                 });
                 log?.Invoke("Pré-visualização aberta no Edge.");

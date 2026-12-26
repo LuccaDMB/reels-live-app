@@ -913,7 +913,7 @@ public sealed class ReactionEditDialog : Form
         if (spec is null) return;
         try
         {
-            ReactionPreview.Open(spec);
+            ReactionPreview.Open(spec, null, DeviceDpi / 96.0);
         }
         catch (Exception ex)
         {

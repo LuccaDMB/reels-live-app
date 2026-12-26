@@ -106,7 +106,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 4000,
       "audioDurationMs": 8000,
       "transparencyPct": 60,
-      "mp3VolumePct": 19,
+      "mp3VolumePct": 17,
       "media": [
         {
           "path": "assets/reactions/jade-alert.gif",
@@ -115,7 +115,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 46.43,
           "wPct": 29.9,
           "hPct": 47.88,
-          "transparencyPct": 75
+          "transparencyPct": 61
         }
       ],
       "audio": {

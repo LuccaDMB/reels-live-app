@@ -20,6 +20,11 @@ public static class ImagePreview
 
 public sealed class ReactionEditDialog : Form
 {
+    private const string MediaFilter =
+        "Imagens, GIFs e vídeos (*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.mp4;*.webm;*.mov;*.m4v)|*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.mp4;*.webm;*.mov;*.m4v|" +
+        "Imagens e GIFs (*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp|" +
+        "Vídeos (*.mp4;*.webm;*.mov;*.m4v)|*.mp4;*.webm;*.mov;*.m4v";
+
     private readonly ReactionDraft _draft;
     private readonly bool _isNew;
     private readonly string _repoRoot;
@@ -27,34 +32,40 @@ public sealed class ReactionEditDialog : Form
     private readonly OverlayConfig? _overlay;
     private readonly string? _pendingOverlaySource;
     private readonly ToolTip _tips = new();
+    private readonly List<MediaItem> _items;
     private bool _audioRemoved;
-    private string? _pickedVisual;
     private string? _pickedAudio;
+    private int _selectedIndex;
+    private bool _updatingUi;
+    private int _mp3VolumePct = ReactionTypes.DefaultMp3VolumePct;
 
     private readonly TextBox _txtName = new();
-    private readonly ComboBox _cboSize = new();
     private readonly NumericUpDown _numVisualDuration = new();
     private readonly NumericUpDown _numAudioDuration = new();
     private readonly NumericUpDown _numTransparency = new();
-    private readonly Label _lblMediaDurations = new();
-    private readonly GroupBox _grpFiles = new();
-    private readonly Label _lblVisual = new();
-    private readonly TextBox _txtVisual = new();
-    private readonly Button _btnVisual = new();
+    private readonly GroupBox _grpMedia = new();
+    private readonly ListBox _lstMedia = new();
+    private readonly Button _btnAddMedia = new();
+    private readonly Button _btnRemoveMedia = new();
+    private readonly Label _lblSelected = new();
+    private readonly Button _btnToggleMute = new();
+    private readonly Label _lblVideoVolume = new();
+    private readonly Label _lblVideoVolumeValue = new();
+    private readonly TrackBar _trackVideoVolume = new();
+    private readonly Dictionary<string, Button> _positionButtons = new();
+    private readonly Dictionary<int, Button> _sizeButtons = new();
+    private readonly MediaStageControl _stage;
+    private readonly GroupBox _grpAudio = new();
     private readonly Label _lblAudio = new();
     private readonly TextBox _txtAudio = new();
     private readonly Button _btnAudio = new();
     private readonly Button _btnRemoveAudio = new();
-    private readonly Button _btnToggleMute = new();
-    private readonly PictureBox _picPreview = new();
-    private readonly Label _lblTypeDesc = new();
     private readonly TrackBar _trackMp3Volume = new();
     private readonly Label _lblMp3VolumeValue = new();
+    private readonly Label _lblMediaDurations = new();
     private readonly Button _btnPreview = new();
     private readonly Button _btnOk = new();
     private readonly Button _btnCancel = new();
-    private bool _videoMuted;
-    private int _mp3VolumePct = ReactionTypes.DefaultMp3VolumePct;
 
     public ReactionDraft? ResultDraft { get; private set; }
 
@@ -62,17 +73,17 @@ public sealed class ReactionEditDialog : Form
         OverlayConfig? overlay = null, string? pendingOverlaySource = null)
     {
         _draft = Drafts.Clone(draft);
+        ConfigStore.NormalizeReaction(_draft.Def);
         _isNew = isNew;
         _repoRoot = repoRoot;
         _idFactory = idFactory;
         _overlay = overlay?.Clone();
         _pendingOverlaySource = pendingOverlaySource;
-        _pickedVisual = _draft.NewVideoSource ?? _draft.NewImageSource;
+        _items = _draft.Def.Media.Select(m => m.Clone()).ToList();
         _pickedAudio = _draft.NewAudioSource;
-        // Explicit video-sound choice; legacy drafts without it default to
-        // muted only when they already had an MP3 paired with the video.
-        _videoMuted = _draft.Def.VideoMuted ?? (_draft.Def.Video is not null && _draft.Def.Audio is not null);
+        _selectedIndex = _items.Count > 0 ? 0 : -1;
         _mp3VolumePct = Math.Clamp(_draft.Def.Mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
+        _stage = new MediaStageControl(_items) { SourceResolver = ResolveMediaSource };
 
         BuildUi();
         LoadDraft();
@@ -98,143 +109,251 @@ public sealed class ReactionEditDialog : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(760, 684);
+        ClientSize = new Size(880, 672);
         Font = new Font("Segoe UI", 9.5f);
         BackColor = Color.FromArgb(248, 249, 251);
 
-        Controls.Add(MakeLabel("Nome da reação:", 20, 18, 160));
-        _txtName.Location = new Point(184, 16);
-        _txtName.Size = new Size(556, 28);
+        // ---- Top: name, durations, transparency ----
+        Controls.Add(MakeLabel("Nome da reação:", 20, 16, 130));
+        _txtName.Location = new Point(160, 14);
+        _txtName.Size = new Size(700, 28);
         _txtName.MaxLength = 80;
         Controls.Add(_txtName);
 
-        Controls.Add(MakeLabel("Tamanho:", 20, 56, 160));
-        _cboSize.Location = new Point(184, 54);
-        _cboSize.Size = new Size(224, 28);
-        _cboSize.DropDownStyle = ComboBoxStyle.DropDownList;
-        foreach (var s in SizeChoice.ForReaction) _cboSize.Items.Add(s);
-        Controls.Add(_cboSize);
-        var lblSizeHint = MakeLabel("100% = visual atual em tela cheia", 420, 56, 320);
-        lblSizeHint.ForeColor = Color.FromArgb(100, 106, 118);
-        Controls.Add(lblSizeHint);
-
-        Controls.Add(MakeLabel("Duração imagem/vídeo:", 20, 94, 160));
-        _numVisualDuration.Location = new Point(184, 92);
-        _numVisualDuration.Size = new Size(96, 28);
+        Controls.Add(MakeLabel("Duração imagem/vídeo:", 20, 52, 136));
+        _numVisualDuration.Location = new Point(160, 50);
+        _numVisualDuration.Size = new Size(86, 28);
         _numVisualDuration.DecimalPlaces = 1;
         _numVisualDuration.Minimum = 0.1m;
         _numVisualDuration.Maximum = 600m;
         _numVisualDuration.Increment = 0.5m;
         _numVisualDuration.Value = 5.0m;
         Controls.Add(_numVisualDuration);
-        var lblVisualHint = MakeLabel("segundos na tela (imagem/GIF/vídeo e overlay somem juntos)", 292, 94, 448);
+        var lblVisualHint = MakeLabel("segundos na tela (todas as mídias e overlay somem juntos)", 254, 52, 606);
         lblVisualHint.ForeColor = Color.FromArgb(100, 106, 118);
         Controls.Add(lblVisualHint);
 
-        Controls.Add(MakeLabel("Duração áudio:", 20, 132, 160));
-        _numAudioDuration.Location = new Point(184, 130);
-        _numAudioDuration.Size = new Size(96, 28);
+        Controls.Add(MakeLabel("Duração áudio (MP3):", 20, 88, 136));
+        _numAudioDuration.Location = new Point(160, 86);
+        _numAudioDuration.Size = new Size(86, 28);
         _numAudioDuration.DecimalPlaces = 1;
         _numAudioDuration.Minimum = 0.1m;
         _numAudioDuration.Maximum = 600m;
         _numAudioDuration.Increment = 0.5m;
         _numAudioDuration.Value = 5.0m;
         Controls.Add(_numAudioDuration);
-        var lblAudioHint = MakeLabel("segundos de MP3 (pode continuar depois da imagem/vídeo)", 292, 132, 448);
+        var lblAudioHint = MakeLabel("segundos de MP3 (pode continuar depois das imagens/vídeos)", 254, 88, 606);
         lblAudioHint.ForeColor = Color.FromArgb(100, 106, 118);
         Controls.Add(lblAudioHint);
 
-        Controls.Add(MakeLabel("Transparência (%):", 20, 170, 160));
-        _numTransparency.Location = new Point(184, 168);
-        _numTransparency.Size = new Size(96, 28);
+        Controls.Add(MakeLabel("Transparência (%):", 20, 124, 136));
+        _numTransparency.Location = new Point(160, 122);
+        _numTransparency.Size = new Size(86, 28);
         _numTransparency.Minimum = ReactionTypes.MinTransparencyPct;
         _numTransparency.Maximum = ReactionTypes.MaxTransparencyPct;
         _numTransparency.Increment = 5;
         _numTransparency.Value = ReactionTypes.DefaultTransparencyPct;
         Controls.Add(_numTransparency);
-        var lblTransparencyHint = MakeLabel("0% = opaca · 60% = padrão (40% visível) · 90% = quase invisível", 292, 170, 448);
+        var lblTransparencyHint = MakeLabel("0% = opaca · 60% = padrão (40% visível) · 90% = quase invisível", 254, 124, 606);
         lblTransparencyHint.ForeColor = Color.FromArgb(100, 106, 118);
         Controls.Add(lblTransparencyHint);
 
-        _tips.SetToolTip(_numVisualDuration, "Tempo que a imagem/GIF/vídeo fica na tela. O overlay global some junto.");
-        _tips.SetToolTip(_numAudioDuration, "Tempo máximo do MP3. Pode ser maior que a imagem/vídeo para o som continuar depois.");
+        _tips.SetToolTip(_numVisualDuration, "Tempo que todas as imagens/GIFs/vídeos ficam na tela. O overlay global some junto.");
+        _tips.SetToolTip(_numAudioDuration, "Tempo máximo do MP3. Pode ser maior que as mídias para o som continuar depois.");
 
-        _grpFiles.Text = "Arquivos da reação (imagem/GIF/vídeo + MP3 opcional)";
-        _grpFiles.Location = new Point(20, 206);
-        _grpFiles.Size = new Size(720, 348);
-        _grpFiles.BackColor = Color.White;
-        Controls.Add(_grpFiles);
+        // ---- Media group: list + selected-item controls + placement stage + presets ----
+        _grpMedia.Text = "Mídias da reação (imagens, GIFs e vídeos — quantos quiser, sem limite de tipo ou quantidade)";
+        _grpMedia.Location = new Point(16, 162);
+        _grpMedia.Size = new Size(848, 308);
+        _grpMedia.BackColor = Color.White;
+        Controls.Add(_grpMedia);
 
-        void AddRow(Label lbl, TextBox txt, Button btn, int y)
+        _lstMedia.Location = new Point(14, 24);
+        _lstMedia.Size = new Size(252, 114);
+        _lstMedia.IntegralHeight = false;
+        _lstMedia.HorizontalScrollbar = true;
+        _lstMedia.Font = new Font("Segoe UI", 9f);
+        _lstMedia.SelectedIndexChanged += (_, _) =>
         {
-            lbl.Location = new Point(14, y + 3);
-            lbl.Size = new Size(96, 24);
-            lbl.TextAlign = ContentAlignment.MiddleLeft;
-            txt.Location = new Point(114, y);
-            txt.Size = new Size(456, 26);
-            txt.ReadOnly = true;
-            txt.BackColor = Color.White;
-            btn.Location = new Point(584, y - 1);
-            btn.Size = new Size(118, 30);
-            btn.Text = "Escolher...";
-            btn.UseVisualStyleBackColor = true;
-            _grpFiles.Controls.Add(lbl);
-            _grpFiles.Controls.Add(txt);
-            _grpFiles.Controls.Add(btn);
+            if (_updatingUi) return;
+            _selectedIndex = _lstMedia.SelectedIndex;
+            UpdateSelectedUi();
+        };
+        _grpMedia.Controls.Add(_lstMedia);
+
+        _btnAddMedia.Location = new Point(14, 144);
+        _btnAddMedia.Size = new Size(122, 30);
+        _btnAddMedia.Text = "Adicionar mídia…";
+        _btnAddMedia.UseVisualStyleBackColor = true;
+        _btnAddMedia.Click += (_, _) => PickMedia();
+        _tips.SetToolTip(_btnAddMedia, "Escolha uma ou várias imagens, GIFs e/ou vídeos (pode misturar tipos e quantidades).");
+        _grpMedia.Controls.Add(_btnAddMedia);
+
+        _btnRemoveMedia.Location = new Point(144, 144);
+        _btnRemoveMedia.Size = new Size(122, 30);
+        _btnRemoveMedia.Text = "Remover mídia";
+        _btnRemoveMedia.UseVisualStyleBackColor = true;
+        _btnRemoveMedia.Click += (_, _) => RemoveSelectedMedia();
+        _tips.SetToolTip(_btnRemoveMedia, "Remove a mídia selecionada desta reação.");
+        _grpMedia.Controls.Add(_btnRemoveMedia);
+
+        _lblSelected.Location = new Point(14, 180);
+        _lblSelected.Size = new Size(252, 38);
+        _lblSelected.Font = new Font("Segoe UI", 8.5f);
+        _lblSelected.ForeColor = Color.FromArgb(50, 56, 68);
+        _lblSelected.AutoEllipsis = true;
+        _grpMedia.Controls.Add(_lblSelected);
+
+        _btnToggleMute.Location = new Point(14, 222);
+        _btnToggleMute.Size = new Size(252, 30);
+        _btnToggleMute.UseVisualStyleBackColor = true;
+        _btnToggleMute.Click += (_, _) => ToggleVideoMute();
+        _tips.SetToolTip(_btnToggleMute, "Alterna o som próprio da mídia de vídeo selecionada: ligado (toca uma vez com som) ou mudo (em loop, sem som). O MP3 é independente.");
+        _grpMedia.Controls.Add(_btnToggleMute);
+
+        _lblVideoVolume.Location = new Point(14, 254);
+        _lblVideoVolume.Size = new Size(196, 20);
+        _lblVideoVolume.Font = new Font("Segoe UI", 8.75f);
+        _lblVideoVolume.TextAlign = ContentAlignment.MiddleLeft;
+        _lblVideoVolume.AutoEllipsis = true;
+        _grpMedia.Controls.Add(_lblVideoVolume);
+
+        _lblVideoVolumeValue.Location = new Point(212, 254);
+        _lblVideoVolumeValue.Size = new Size(54, 20);
+        _lblVideoVolumeValue.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        _lblVideoVolumeValue.ForeColor = Color.FromArgb(30, 41, 59);
+        _lblVideoVolumeValue.TextAlign = ContentAlignment.MiddleRight;
+        _grpMedia.Controls.Add(_lblVideoVolumeValue);
+
+        _trackVideoVolume.Location = new Point(10, 276);
+        _trackVideoVolume.Size = new Size(260, 28);
+        _trackVideoVolume.AutoSize = false;
+        _trackVideoVolume.Minimum = ReactionTypes.MinVideoVolumePct;
+        _trackVideoVolume.Maximum = ReactionTypes.MaxVideoVolumePct;
+        _trackVideoVolume.TickFrequency = 10;
+        _trackVideoVolume.SmallChange = 5;
+        _trackVideoVolume.LargeChange = 10;
+        _trackVideoVolume.TickStyle = TickStyle.None;
+        _trackVideoVolume.Value = ReactionTypes.DefaultVideoVolumePct;
+        _trackVideoVolume.ValueChanged += (_, _) =>
+        {
+            if (_updatingUi) return;
+            var sel = SelectedItem;
+            _lblVideoVolumeValue.Text = _trackVideoVolume.Value + "%";
+            if (sel is not null && ReactionTypes.IsVideoMedia(sel))
+                sel.VolumePct = Math.Clamp(_trackVideoVolume.Value, ReactionTypes.MinVideoVolumePct, ReactionTypes.MaxVideoVolumePct);
+        };
+        _tips.SetToolTip(_trackVideoVolume, "Volume do som próprio do vídeo selecionado (0% = mudo, 100% = volume total). Não altera o MP3.");
+        _grpMedia.Controls.Add(_trackVideoVolume);
+
+        // Placement stage (drag to move, handles to resize).
+        _stage.Location = new Point(282, 24);
+        _stage.Size = new Size(384, 216);
+        _stage.SelectionChanged += (_, _) =>
+        {
+            _selectedIndex = _stage.SelectedIndex;
+            SyncListSelection();
+            UpdateSelectedUi();
+        };
+        _stage.ItemsChanged += (_, _) => UpdateSelectedUi();
+        _grpMedia.Controls.Add(_stage);
+
+        // 3x3 placement grid on the right of the stage.
+        void AddPosButton(string key, string text, string tip, int col, int row, float fontSize = 9f)
+        {
+            var b = new Button
+            {
+                Text = text,
+                Location = new Point(682 + col * 50, 24 + row * 40),
+                Size = new Size(46, 36),
+                UseVisualStyleBackColor = true,
+                Font = new Font("Segoe UI", fontSize, fontSize < 9f ? FontStyle.Bold : FontStyle.Regular)
+            };
+            b.Click += (_, _) => ApplyPosition(key);
+            _tips.SetToolTip(b, tip);
+            _positionButtons[key] = b;
+            _grpMedia.Controls.Add(b);
         }
+        AddPosButton("top-left", "↖", "Canto superior esquerdo", 0, 0);
+        AddPosButton("top", "↑", "Topo (centralizado no topo)", 1, 0);
+        AddPosButton("top-right", "↗", "Canto superior direito", 2, 0);
+        AddPosButton("left", "←", "Esquerda (centralizado à esquerda)", 0, 1);
+        AddPosButton("center", "Centro", "Centro da tela", 1, 1, 8f);
+        AddPosButton("right", "→", "Direita (centralizado à direita)", 2, 1);
+        AddPosButton("bottom-left", "↙", "Canto inferior esquerdo", 0, 2);
+        AddPosButton("bottom", "↓", "Embaixo (centralizado embaixo)", 1, 2);
+        AddPosButton("bottom-right", "↘", "Canto inferior direito", 2, 2);
 
-        _lblVisual.Text = "Imagem/Vídeo:";
+        // Quick size presets under the placement grid (box is always square here).
+        void AddSizeButton(int pct, int col, int row, string tip)
+        {
+            var b = new Button
+            {
+                Text = pct + "%",
+                Location = new Point(682 + col * 75, 152 + row * 32),
+                Size = new Size(71, 28),
+                UseVisualStyleBackColor = true,
+                Font = new Font("Segoe UI", 8.5f)
+            };
+            b.Click += (_, _) => ApplySize(pct);
+            _tips.SetToolTip(b, tip);
+            _sizeButtons[pct] = b;
+            _grpMedia.Controls.Add(b);
+        }
+        AddSizeButton(100, 0, 0, "Caixa em tela cheia (100% × 100%)");
+        AddSizeButton(75, 1, 0, "Caixa com 75% × 75% da tela");
+        AddSizeButton(50, 0, 1, "Caixa com 50% × 50% da tela");
+        AddSizeButton(25, 1, 1, "Caixa com 25% × 25% da tela");
+
+        var lblStageHint = new Label
+        {
+            Location = new Point(282, 250),
+            Size = new Size(544, 46),
+            ForeColor = Color.FromArgb(100, 106, 118),
+            Font = new Font("Segoe UI", 8.75f),
+            Text = "Arraste a mídia selecionada na área acima para posicionar. Puxe as alças (cantos e bordas) para redimensionar. " +
+                   "A caixa representa a tela inteira do host; o conteúdo é ajustado sem distorcer."
+        };
+        _grpMedia.Controls.Add(lblStageHint);
+
+        // ---- Audio group: optional MP3 + volume + duration info ----
+        _grpAudio.Text = "Áudio MP3 (opcional — independente do som dos vídeos)";
+        _grpAudio.Location = new Point(16, 478);
+        _grpAudio.Size = new Size(848, 136);
+        _grpAudio.BackColor = Color.White;
+        Controls.Add(_grpAudio);
+
         _lblAudio.Text = "Áudio MP3:";
-        AddRow(_lblVisual, _txtVisual, _btnVisual, 22);
-        AddRow(_lblAudio, _txtAudio, _btnAudio, 60);
+        _lblAudio.Location = new Point(14, 26);
+        _lblAudio.Size = new Size(86, 24);
+        _lblAudio.TextAlign = ContentAlignment.MiddleLeft;
+        _grpAudio.Controls.Add(_lblAudio);
 
-        _btnRemoveAudio.Location = new Point(114, 98);
-        _btnRemoveAudio.Size = new Size(118, 30);
+        _txtAudio.Location = new Point(104, 24);
+        _txtAudio.Size = new Size(444, 26);
+        _txtAudio.ReadOnly = true;
+        _txtAudio.BackColor = Color.White;
+        _grpAudio.Controls.Add(_txtAudio);
+
+        _btnAudio.Location = new Point(556, 22);
+        _btnAudio.Size = new Size(108, 30);
+        _btnAudio.Text = "Escolher MP3…";
+        _btnAudio.UseVisualStyleBackColor = true;
+        _btnAudio.Click += (_, _) => PickAudio();
+        _grpAudio.Controls.Add(_btnAudio);
+
+        _btnRemoveAudio.Location = new Point(672, 22);
+        _btnRemoveAudio.Size = new Size(108, 30);
         _btnRemoveAudio.Text = "Remover MP3";
         _btnRemoveAudio.UseVisualStyleBackColor = true;
         _btnRemoveAudio.Click += (_, _) => RemoveAudio();
-        _grpFiles.Controls.Add(_btnRemoveAudio);
+        _grpAudio.Controls.Add(_btnRemoveAudio);
 
-        // Explicit video-sound toggle: video with its own sound vs muted
-        // (looping silently). Independent from the optional MP3.
-        _btnToggleMute.Location = new Point(240, 98);
-        _btnToggleMute.Size = new Size(228, 30);
-        _btnToggleMute.UseVisualStyleBackColor = true;
-        _btnToggleMute.Click += (_, _) => ToggleVideoMute();
-        _tips.SetToolTip(_btnToggleMute, "Alterna entre vídeo com o próprio som e vídeo mudo (em loop), com ou sem MP3.");
-        _grpFiles.Controls.Add(_btnToggleMute);
-
-        _picPreview.Location = new Point(114, 140);
-        _picPreview.Size = new Size(188, 106);
-        _picPreview.BorderStyle = BorderStyle.FixedSingle;
-        _picPreview.SizeMode = PictureBoxSizeMode.Zoom;
-        _picPreview.BackColor = Color.FromArgb(24, 26, 32);
-        _grpFiles.Controls.Add(_picPreview);
-
-        _lblTypeDesc.Location = new Point(310, 140);
-        _lblTypeDesc.Size = new Size(392, 106);
-        _lblTypeDesc.ForeColor = Color.FromArgb(70, 76, 88);
-        _grpFiles.Controls.Add(_lblTypeDesc);
-
-        _lblMediaDurations.Location = new Point(114, 256);
-        _lblMediaDurations.Size = new Size(592, 38);
-        _lblMediaDurations.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-        _lblMediaDurations.ForeColor = Color.FromArgb(30, 41, 59);
-        _lblMediaDurations.TextAlign = ContentAlignment.MiddleLeft;
-        _grpFiles.Controls.Add(_lblMediaDurations);
-
-        // MP3 volume slider (0% = muted MP3, 100% = full volume).
-        var lblMp3Volume = new Label
-        {
-            Text = "Volume do MP3:",
-            Location = new Point(14, 304),
-            Size = new Size(96, 24),
-            TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true
-        };
-        _grpFiles.Controls.Add(lblMp3Volume);
-        _trackMp3Volume.Location = new Point(114, 298);
-        _trackMp3Volume.Size = new Size(300, 32);
+        var lblMp3Volume = MakeLabel("Volume do MP3:", 104, 62, 90, 24);
+        lblMp3Volume.Font = new Font("Segoe UI", 8.75f);
+        _grpAudio.Controls.Add(lblMp3Volume);
+        _trackMp3Volume.Location = new Point(196, 58);
+        _trackMp3Volume.Size = new Size(240, 32);
         _trackMp3Volume.AutoSize = false;
         _trackMp3Volume.Minimum = ReactionTypes.MinMp3VolumePct;
         _trackMp3Volume.Maximum = ReactionTypes.MaxMp3VolumePct;
@@ -245,54 +364,51 @@ public sealed class ReactionEditDialog : Form
         _trackMp3Volume.Value = _mp3VolumePct;
         _trackMp3Volume.ValueChanged += (_, _) =>
         {
+            if (_updatingUi) return;
             _mp3VolumePct = Math.Clamp(_trackMp3Volume.Value, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
             _lblMp3VolumeValue.Text = _mp3VolumePct + "%";
         };
-        _tips.SetToolTip(_trackMp3Volume, "Volume do áudio MP3 (0% = mudo, 100% = volume total). Não altera o som próprio do vídeo.");
-        _grpFiles.Controls.Add(_trackMp3Volume);
-        _lblMp3VolumeValue.Location = new Point(420, 304);
-        _lblMp3VolumeValue.Size = new Size(56, 24);
+        _tips.SetToolTip(_trackMp3Volume, "Volume do áudio MP3 (0% = mudo, 100% = volume total). Não altera o som próprio dos vídeos.");
+        _grpAudio.Controls.Add(_trackMp3Volume);
+        _lblMp3VolumeValue.Location = new Point(444, 62);
+        _lblMp3VolumeValue.Size = new Size(48, 24);
         _lblMp3VolumeValue.TextAlign = ContentAlignment.MiddleLeft;
-        _lblMp3VolumeValue.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        _lblMp3VolumeValue.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
         _lblMp3VolumeValue.ForeColor = Color.FromArgb(30, 41, 59);
         _lblMp3VolumeValue.Text = _mp3VolumePct + "%";
-        _grpFiles.Controls.Add(_lblMp3VolumeValue);
-        var lblMp3VolumeHint = MakeLabel("0% = mudo · 100% = volume total", 480, 304, 226);
+        _grpAudio.Controls.Add(_lblMp3VolumeValue);
+        var lblMp3VolumeHint = MakeLabel("0% = mudo · 100% = volume total", 500, 62, 332, 24);
+        lblMp3VolumeHint.Font = new Font("Segoe UI", 8.75f);
         lblMp3VolumeHint.ForeColor = Color.FromArgb(100, 106, 118);
-        _grpFiles.Controls.Add(lblMp3VolumeHint);
+        _grpAudio.Controls.Add(lblMp3VolumeHint);
 
-        _btnVisual.Click += (_, _) => PickVisual();
-        _btnAudio.Click += (_, _) => PickAudio();
+        _lblMediaDurations.Location = new Point(104, 96);
+        _lblMediaDurations.Size = new Size(728, 34);
+        _lblMediaDurations.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        _lblMediaDurations.ForeColor = Color.FromArgb(30, 41, 59);
+        _lblMediaDurations.TextAlign = ContentAlignment.MiddleLeft;
+        _lblMediaDurations.AutoEllipsis = true;
+        _grpAudio.Controls.Add(_lblMediaDurations);
 
-        var lblFoot = new Label
-        {
-            Location = new Point(20, 560),
-            Size = new Size(720, 64),
-            ForeColor = Color.FromArgb(100, 106, 118),
-            Text = "Escolha uma imagem, GIF ou vídeo e, se quiser, um MP3. O botão 'Som do vídeo' alterna entre vídeo com som e " +
-                   "vídeo mudo (em loop), com ou sem MP3. A duração imagem/vídeo controla a mídia e o overlay; duração áudio e " +
-                   "volume controlam o MP3."
-        };
-        Controls.Add(lblFoot);
-
-        _btnPreview.Location = new Point(20, 632);
-        _btnPreview.Size = new Size(190, 34);
+        // ---- Footer buttons ----
+        _btnPreview.Location = new Point(16, 624);
+        _btnPreview.Size = new Size(200, 34);
         _btnPreview.Text = "▶ Pré-visualizar";
         _btnPreview.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         _btnPreview.UseVisualStyleBackColor = true;
         _btnPreview.Click += (_, _) => Preview();
-        _tips.SetToolTip(_btnPreview, "Abre uma janela de pré-visualização com os arquivos e valores atuais (tamanho, som do vídeo, volume do MP3, transparência, overlay e durações).");
+        _tips.SetToolTip(_btnPreview, "Abre uma janela de pré-visualização com todas as mídias nas posições/tamanhos atuais, o som/volume dos vídeos, o MP3, a transparência, o overlay e as durações.");
         Controls.Add(_btnPreview);
 
-        _btnOk.Location = new Point(470, 632);
+        _btnOk.Location = new Point(594, 624);
         _btnOk.Size = new Size(168, 34);
         _btnOk.Text = _isNew ? "Adicionar" : "Salvar";
         _btnOk.UseVisualStyleBackColor = true;
         _btnOk.Click += (_, _) => OnOk();
         Controls.Add(_btnOk);
 
-        _btnCancel.Location = new Point(648, 632);
-        _btnCancel.Size = new Size(92, 34);
+        _btnCancel.Location = new Point(770, 624);
+        _btnCancel.Size = new Size(94, 34);
         _btnCancel.Text = "Cancelar";
         _btnCancel.DialogResult = DialogResult.Cancel;
         _btnCancel.UseVisualStyleBackColor = true;
@@ -307,12 +423,13 @@ public sealed class ReactionEditDialog : Form
         AutoScaleDimensions = new SizeF(96F, 96F);
     }
 
+    // ------------------------------------------------------------------ state
+    private MediaItem? SelectedItem =>
+        _selectedIndex >= 0 && _selectedIndex < _items.Count ? _items[_selectedIndex] : null;
+
     private void LoadDraft()
     {
         _txtName.Text = _draft.Def.Label;
-
-        var sizeIdx = Array.FindIndex(SizeChoice.ForReaction, s => s.Pct == _draft.Def.SizePct);
-        _cboSize.SelectedIndex = sizeIdx >= 0 ? sizeIdx : 0;
 
         var visualSeconds = Math.Clamp(_draft.Def.VisualDurationMs / 1000m, _numVisualDuration.Minimum, _numVisualDuration.Maximum);
         _numVisualDuration.Value = Math.Round(visualSeconds, 1);
@@ -320,10 +437,13 @@ public sealed class ReactionEditDialog : Form
         _numAudioDuration.Value = Math.Round(audioSeconds, 1);
 
         _numTransparency.Value = Math.Clamp(_draft.Def.TransparencyPct, (int)_numTransparency.Minimum, (int)_numTransparency.Maximum);
+        _updatingUi = true;
         _trackMp3Volume.Value = Math.Clamp(_mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
+        _updatingUi = false;
         _lblMp3VolumeValue.Text = _mp3VolumePct + "%";
-        UpdateVisibility();
-        UpdatePathBoxes();
+        RefreshMediaList();
+        UpdateSelectedUi();
+        UpdateAudioUi();
     }
 
     private string? ExistingFullPath(string? extensionRelative)
@@ -333,141 +453,225 @@ public sealed class ReactionEditDialog : Form
         catch { return null; }
     }
 
-    private string? ExistingImagePath => ExistingFullPath(_draft.Def.Image?.Path);
-    private string? ExistingVideoPath => ExistingFullPath(_draft.Def.Video?.Path);
+    // Full path of the file a media item will use right now (pending source
+    // wins over the destination path chosen when it is saved).
+    private string? ResolveMediaSource(MediaItem item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.PendingSource))
+        {
+            try { return Path.GetFullPath(item.PendingSource); } catch { return item.PendingSource; }
+        }
+        return ExistingFullPath(item.Path);
+    }
 
-    // A reaction shows one visual medium: a picked image/GIF/video replaces any
-    // existing one; otherwise the existing image or video is kept.
-    private string? EffectiveVisualPath => _pickedVisual ?? ExistingVideoPath ?? ExistingImagePath;
-    private bool EffectiveVisualIsVideo => !string.IsNullOrWhiteSpace(EffectiveVisualPath) && ReactionTypes.IsVideoFile(EffectiveVisualPath!);
     private string? EffectiveAudioPath => _pickedAudio ?? (_audioRemoved ? null : ExistingFullPath(_draft.Def.Audio?.Path));
-
-    private bool HasEffectiveVisual => !string.IsNullOrWhiteSpace(EffectiveVisualPath);
     private bool HasEffectiveAudio => !string.IsNullOrWhiteSpace(EffectiveAudioPath);
 
-    private void UpdateVisibility()
+    private static string ItemKind(MediaItem m)
     {
-        var hasVisual = HasEffectiveVisual;
-        var isVideo = EffectiveVisualIsVideo;
-        var hasAudio = HasEffectiveAudio;
+        if (ReactionTypes.IsVideoMedia(m)) return "vídeo";
+        var p = !string.IsNullOrWhiteSpace(m.PendingSource) ? m.PendingSource : (m.Path ?? "");
+        return Path.GetExtension(p).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF" : "imagem";
+    }
 
-        // Controls are laid out in logical 96-DPI coordinates in BuildUi; WinForms
-        // scales their positions/sizes once at the real DPI. Do not reassign
-        // Location here after scaling, or the buttons land at unscaled coordinates.
-        _btnRemoveAudio.Visible = hasAudio;
-        _tips.SetToolTip(_btnRemoveAudio, "Remove o MP3 desta reação.");
+    private static string ItemFileName(MediaItem m)
+    {
+        var p = string.IsNullOrWhiteSpace(m.PendingSource) ? m.Path : m.PendingSource;
+        var name = string.IsNullOrWhiteSpace(p) ? "" : Path.GetFileName(p);
+        return string.IsNullOrWhiteSpace(name) ? "mídia" : name;
+    }
 
-        // The video-sound button appears only for videos; the user chooses
-        // between video with its own sound and muted (looping) video.
-        _btnToggleMute.Visible = isVideo;
-        _btnToggleMute.Text = _videoMuted ? "Som do vídeo: mudo (ativar)" : "Som do vídeo: ligado (mutar)";
+    private string MediaListLabel(MediaItem m, int index)
+    {
+        var pending = !string.IsNullOrWhiteSpace(m.PendingSource) ? " · novo" : "";
+        return $"{index + 1}. {ItemFileName(m)} ({ItemKind(m)}){pending}";
+    }
 
-        _trackMp3Volume.Enabled = hasAudio;
-
-        if (!hasVisual)
+    // --------------------------------------------------------------- UI refresh
+    private void RefreshMediaList()
+    {
+        _updatingUi = true;
+        try
         {
-            _lblTypeDesc.Text = "Escolha uma imagem, GIF ou vídeo.\n\nO MP3 é opcional. Com vídeo, o botão 'Som do vídeo' " +
-                                "escolhe entre vídeo com som e vídeo mudo (em loop), com ou sem MP3.";
+            _lstMedia.BeginUpdate();
+            _lstMedia.Items.Clear();
+            for (var i = 0; i < _items.Count; i++) _lstMedia.Items.Add(MediaListLabel(_items[i], i));
+            _lstMedia.EndUpdate();
+            if (_selectedIndex >= _items.Count) _selectedIndex = _items.Count - 1;
+            if (_selectedIndex < 0 && _items.Count > 0) _selectedIndex = 0;
+            _lstMedia.SelectedIndex = _selectedIndex;
+        }
+        finally
+        {
+            _updatingUi = false;
+        }
+    }
+
+    private void SyncListSelection()
+    {
+        _updatingUi = true;
+        try
+        {
+            if (_selectedIndex >= 0 && _selectedIndex < _lstMedia.Items.Count) _lstMedia.SelectedIndex = _selectedIndex;
+            else _lstMedia.ClearSelected();
+        }
+        finally
+        {
+            _updatingUi = false;
+        }
+    }
+
+    private void UpdateSelectedUi()
+    {
+        var sel = SelectedItem;
+        _btnRemoveMedia.Enabled = sel is not null;
+
+        if (sel is null)
+        {
+            _lblSelected.Text = _items.Count == 0
+                ? "Nenhuma mídia ainda. Clique em \"Adicionar mídia…\" — pode escolher várias imagens, GIFs e vídeos de uma vez."
+                : "Selecione uma mídia na lista ou na área de posicionamento.";
         }
         else
         {
-            _lblTypeDesc.Text = ReactionTypes.DisplayName(hasAudio) + "\n\n" +
-                                ReactionTypes.Description(isVideo, hasAudio, _videoMuted);
+            var heading = _items.Count == 1 ? "Mídia 1 de 1" : $"Mídia {_selectedIndex + 1} de {_items.Count}";
+            _lblSelected.Text = $"{heading}: {ItemFileName(sel)}\r\n" +
+                                $"{ItemKind(sel)} · caixa {sel.WPct:0.#}% × {sel.HPct:0.#}% · {MediaGeometry.DescribePosition(sel)}";
         }
+
+        var isVideo = sel is not null && ReactionTypes.IsVideoMedia(sel);
+        _btnToggleMute.Visible = isVideo;
+        _btnToggleMute.Text = isVideo && (sel!.Muted ?? false)
+            ? "Som do vídeo: mudo (ativar)"
+            : "Som do vídeo: ligado (mutar)";
+
+        _lblVideoVolume.Text = isVideo ? "Volume do vídeo:" : "Volume do vídeo (só para vídeo):";
+        _trackVideoVolume.Enabled = isVideo;
+        _updatingUi = true;
+        try
+        {
+            var vol = isVideo ? Math.Clamp(sel!.VolumePct ?? ReactionTypes.DefaultVideoVolumePct,
+                ReactionTypes.MinVideoVolumePct, ReactionTypes.MaxVideoVolumePct) : ReactionTypes.DefaultVideoVolumePct;
+            _trackVideoVolume.Value = vol;
+            _lblVideoVolumeValue.Text = isVideo ? vol + "%" : "—";
+        }
+        finally
+        {
+            _updatingUi = false;
+        }
+
+        // No geometry edit needed here; keep the stage's selection in sync and repaint.
+        _stage.SelectedIndex = _selectedIndex;
+        _stage.Invalidate();
         UpdateDurationInfo();
-        UpdatePreview();
+    }
+
+    private void UpdateAudioUi()
+    {
+        SetPathBox(_txtAudio, EffectiveAudioPath);
+        var hasAudio = HasEffectiveAudio;
+        _btnRemoveAudio.Visible = hasAudio;
+        _tips.SetToolTip(_btnRemoveAudio, "Remove o MP3 desta reação.");
+        _trackMp3Volume.Enabled = hasAudio;
+        _lblMp3VolumeValue.Text = _mp3VolumePct + "%";
+        UpdateDurationInfo();
     }
 
     private void ToggleVideoMute()
     {
-        _videoMuted = !_videoMuted;
-        UpdateVisibility();
+        var sel = SelectedItem;
+        if (sel is null || !ReactionTypes.IsVideoMedia(sel)) return;
+        sel.Muted = !(sel.Muted ?? false);
+        UpdateSelectedUi();
     }
 
-    private void UpdateDurationInfo()
+    private void ApplyPosition(string key)
     {
-        var visualPath = EffectiveVisualPath;
-        var hasVideo = EffectiveVisualIsVideo;
-        var hasImage = !string.IsNullOrWhiteSpace(visualPath) && !hasVideo;
-        var audioPath = EffectiveAudioPath;
-        var hasAudio = !string.IsNullOrWhiteSpace(audioPath);
+        var sel = SelectedItem;
+        if (sel is null) return;
+        MediaGeometry.Place(sel, key);
+        _stage.RefreshView();
+        UpdateSelectedUi();
+    }
 
+    private void ApplySize(int pct)
+    {
+        var sel = SelectedItem;
+        if (sel is null) return;
+        MediaGeometry.ResizeUniform(sel, pct);
+        _stage.RefreshView();
+        UpdateSelectedUi();
+    }
+
+    private string BuildDurationInfo()
+    {
+        var sel = SelectedItem;
         string visualLine;
-        if (hasVideo)
+        if (sel is null)
         {
-            var vMs = MediaDuration.TryGetVideoDurationMs(visualPath);
-            visualLine = vMs is long v
-                ? "Vídeo completo: " + MediaDuration.FormatMilliseconds(v)
-                : "Vídeo completo: duração indisponível";
+            visualLine = "Adicione uma imagem, GIF ou vídeo para ver a duração completa.";
         }
-        else if (hasImage)
+        else if (ReactionTypes.IsVideoMedia(sel))
         {
-            visualLine = "Imagem/GIF: sem duração fixa (usa a duração imagem/vídeo)";
+            var src = ResolveMediaSource(sel);
+            var vMs = src is null ? null : MediaDuration.TryGetVideoDurationMs(src);
+            visualLine = $"Vídeo completo ({ItemFileName(sel)}): " + (vMs is long v ? MediaDuration.FormatMilliseconds(v) : "duração indisponível");
         }
         else
         {
-            visualLine = "Escolha uma imagem, GIF ou vídeo para ver a duração completa.";
+            visualLine = "Imagem/GIF: sem duração fixa (usa a duração imagem/vídeo).";
         }
 
         string audioLine;
-        if (hasAudio)
+        var audioPath = EffectiveAudioPath;
+        if (HasEffectiveAudio && audioPath is not null)
         {
             var aMs = MediaDuration.TryGetAudioDurationMs(audioPath);
             audioLine = aMs is long a
                 ? "Áudio MP3 completo: " + MediaDuration.FormatMilliseconds(a)
                 : "Áudio MP3 completo: duração indisponível";
         }
-        else if (hasVideo)
+        else if (sel is not null && ReactionTypes.IsVideoMedia(sel))
         {
-            var soundMs = MediaDuration.TryGetAudioDurationMs(visualPath);
+            var src = ResolveMediaSource(sel);
+            var soundMs = src is null ? null : MediaDuration.TryGetAudioDurationMs(src);
             audioLine = soundMs is long s
                 ? "Som do vídeo completo: " + MediaDuration.FormatMilliseconds(s)
-                : "Som do vídeo: sem faixa de áudio";
+                : "Som do vídeo: sem faixa de áudio (ou mudo)";
         }
         else
         {
             audioLine = "Áudio: nenhum MP3 escolhido";
         }
-        _lblMediaDurations.Text = visualLine + "\r\n" + audioLine;
+        return visualLine + "\r\n" + audioLine;
     }
 
-    private void UpdatePreview()
+    private void UpdateDurationInfo()
     {
-        var old = _picPreview.Image;
-        _picPreview.Image = EffectiveVisualIsVideo || !HasEffectiveVisual
-            ? null
-            : ImagePreview.TryLoad(EffectiveVisualPath);
-        old?.Dispose();
+        _lblMediaDurations.Text = BuildDurationInfo();
     }
 
-    private void SetPathBox(TextBox box, string? fullPath)
+    private static void SetPathBox(TextBox box, string? fullPath)
     {
         if (string.IsNullOrWhiteSpace(fullPath))
         {
             box.Text = "Nenhum arquivo escolhido";
             box.ForeColor = Color.FromArgb(120, 125, 135);
-            _tips.SetToolTip(box, "");
             return;
         }
         box.Text = Path.GetFileName(fullPath);
         box.ForeColor = Color.FromArgb(20, 24, 31);
-        _tips.SetToolTip(box, fullPath);
     }
 
-    private void UpdatePathBoxes()
-    {
-        SetPathBox(_txtVisual, EffectiveVisualPath);
-        SetPathBox(_txtAudio, EffectiveAudioPath);
-    }
-
-    private static string? PickFile(IWin32Window owner, string title, string filter)
+    // --------------------------------------------------------------- picking
+    private static string? PickFile(IWin32Window owner, string title, string filter, bool multiSelect = false)
     {
         using var dlg = new OpenFileDialog
         {
             Title = title,
             Filter = filter,
             CheckFileExists = true,
-            Multiselect = false
+            Multiselect = multiSelect
         };
         return dlg.ShowDialog(owner) == DialogResult.OK ? dlg.FileName : null;
     }
@@ -491,31 +695,77 @@ public sealed class ReactionEditDialog : Form
         }
     }
 
-    private void PickVisual()
+    private void PickMedia()
     {
-        var path = PickFile(this, "Escolher imagem, GIF ou vídeo",
-            "Imagens, GIFs e vídeos (*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.mp4;*.webm;*.mov;*.m4v)|*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.mp4;*.webm;*.mov;*.m4v|" +
-            "Imagens e GIFs (*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp|" +
-            "Vídeos (*.mp4;*.webm;*.mov;*.m4v)|*.mp4;*.webm;*.mov;*.m4v");
-        if (path is null) return;
-        if (!ReactionTypes.IsImageFile(path) && !ReactionTypes.IsVideoFile(path))
+        string[] files;
+        using (var dlg = new OpenFileDialog
         {
-            MessageBox.Show(this, "Escolha uma imagem (png, jpg, jpeg, gif, webp ou bmp) ou um vídeo (mp4, webm, mov ou m4v).",
-                "Arquivo inválido", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
+            Title = "Adicionar mídias (imagem, GIF ou vídeo) — pode escolher várias",
+            Filter = MediaFilter,
+            CheckFileExists = true,
+            Multiselect = true
+        })
+        {
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            files = dlg.FileNames;
         }
-        if (!CheckSize(path)) return;
-        AcceptPickedVisual(path);
+        var rejected = 0;
+        var added = 0;
+        foreach (var path in files)
+        {
+            if (!ReactionTypes.IsImageFile(path) && !ReactionTypes.IsVideoFile(path)) { rejected++; continue; }
+            if (!CheckSize(path)) { rejected++; continue; }
+            AcceptPickedMedia(path);
+            added++;
+        }
+        if (rejected > 0 && added == 0)
+        {
+            MessageBox.Show(this, "Escolha imagens (png, jpg, jpeg, gif, webp ou bmp) ou vídeos (mp4, webm, mov ou m4v) dentro do limite de tamanho.",
+                "Arquivo inválido", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     // State transition after a file was validated (kept separate from the file
-    // dialog so it can be tested directly). Picking a visual replaces any
-    // existing image/GIF/video; a picked MP3 is kept and never forces mute.
-    private void AcceptPickedVisual(string path)
+    // dialog so it can be tested directly). Every picked file becomes a new
+    // media item; nothing replaces or removes the existing ones.
+    private void AcceptPickedMedia(string path)
     {
-        _pickedVisual = path;
-        UpdateVisibility();
-        UpdatePathBoxes();
+        var isVideo = ReactionTypes.IsVideoFile(path);
+        var first = _items.Count == 0;
+        var item = new MediaItem
+        {
+            Path = "",
+            Mime = ReactionTypes.MimeFor(path) ?? (isVideo ? "video/mp4" : "image/png"),
+            PendingSource = path,
+            XPct = MediaGeometry.DefaultXPct,
+            YPct = MediaGeometry.DefaultYPct,
+            // The first medium keeps the legacy full-screen look; extra ones
+            // start at half size so they are easy to see and rearrange.
+            WPct = first ? 100 : 50,
+            HPct = first ? 100 : 50
+        };
+        if (isVideo)
+        {
+            item.Muted = false;
+            item.VolumePct = ReactionTypes.DefaultVideoVolumePct;
+        }
+        MediaGeometry.Normalize(item);
+        _items.Add(item);
+        _selectedIndex = _items.Count - 1;
+        RefreshMediaList();
+        _stage.InvalidateMedia();
+        UpdateSelectedUi();
+    }
+
+    private void RemoveSelectedMedia()
+    {
+        if (_selectedIndex < 0 || _selectedIndex >= _items.Count) return;
+        _items.RemoveAt(_selectedIndex);
+        if (_items.Count == 0) _selectedIndex = -1;
+        else if (_selectedIndex >= _items.Count) _selectedIndex = _items.Count - 1;
+        RefreshMediaList();
+        _stage.InvalidateMedia();
+        UpdateSelectedUi();
     }
 
     private void PickAudio()
@@ -535,16 +785,14 @@ public sealed class ReactionEditDialog : Form
     {
         _pickedAudio = path;
         _audioRemoved = false;
-        UpdateVisibility();
-        UpdatePathBoxes();
+        UpdateAudioUi();
     }
 
     private void RemoveAudio()
     {
         _pickedAudio = null;
         _audioRemoved = true;
-        UpdateVisibility();
-        UpdatePathBoxes();
+        UpdateAudioUi();
     }
 
     private string? ResolvePreviewOverlayPath()
@@ -563,18 +811,32 @@ public sealed class ReactionEditDialog : Form
     // Snapshot of the current (possibly unsaved) dialog values for preview.
     private PreviewSpec? BuildPreviewSpec()
     {
-        var visual = EffectiveVisualPath;
-        if (string.IsNullOrWhiteSpace(visual)) return null;
+        if (_items.Count == 0) return null;
+        var items = new List<PreviewMediaItem>();
+        foreach (var it in _items)
+        {
+            var src = ResolveMediaSource(it);
+            items.Add(new PreviewMediaItem
+            {
+                Path = src is not null && File.Exists(src) ? Path.GetFullPath(src) : "",
+                IsVideo = ReactionTypes.IsVideoMedia(it),
+                XPct = it.XPct,
+                YPct = it.YPct,
+                WPct = it.WPct,
+                HPct = it.HPct,
+                Muted = it.Muted ?? false,
+                VolumePct = Math.Clamp(it.VolumePct ?? ReactionTypes.DefaultVideoVolumePct,
+                    ReactionTypes.MinVideoVolumePct, ReactionTypes.MaxVideoVolumePct)
+            });
+        }
         return new PreviewSpec
         {
             Label = _txtName.Text.Trim(),
-            VisualPath = visual,
+            Items = items,
             AudioPath = EffectiveAudioPath,
             VisualDurationMs = (int)Math.Round(_numVisualDuration.Value * 1000m),
             AudioDurationMs = (int)Math.Round(_numAudioDuration.Value * 1000m),
-            SizePct = _cboSize.SelectedItem is SizeChoice sc ? sc.Pct : 100,
             TransparencyPct = (int)_numTransparency.Value,
-            VideoMuted = _videoMuted,
             Mp3VolumePct = Math.Clamp(_mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct),
             OverlayPath = ResolvePreviewOverlayPath(),
             OverlaySizePct = _overlay?.SizePct ?? 100,
@@ -584,21 +846,24 @@ public sealed class ReactionEditDialog : Form
 
     private void Preview()
     {
-        var visual = EffectiveVisualPath;
-        if (string.IsNullOrWhiteSpace(visual))
+        if (_items.Count == 0)
         {
-            Warn("Escolha uma imagem, um GIF ou um vídeo antes de pré-visualizar.");
+            Warn("Adicione uma imagem, um GIF ou um vídeo antes de pré-visualizar.");
             return;
         }
-        if (!File.Exists(visual))
+        foreach (var it in _items)
         {
-            Warn("O arquivo de mídia não existe mais:\n" + visual + "\nEscolha outro antes de pré-visualizar.");
-            return;
-        }
-        if (!ReactionTypes.IsImageFile(visual) && !ReactionTypes.IsVideoFile(visual))
-        {
-            Warn("A mídia precisa ser uma imagem (png, jpg, jpeg, gif, webp ou bmp) ou um vídeo (mp4, webm, mov ou m4v).");
-            return;
+            var src = ResolveMediaSource(it);
+            if (string.IsNullOrWhiteSpace(src) || !File.Exists(src))
+            {
+                Warn("O arquivo de mídia não existe mais:\n" + (src ?? it.Path) + "\nEscolha outro antes de pré-visualizar.");
+                return;
+            }
+            if (!ReactionTypes.IsImageFile(src) && !ReactionTypes.IsVideoFile(src))
+            {
+                Warn("A mídia precisa ser uma imagem (png, jpg, jpeg, gif, webp ou bmp) ou um vídeo (mp4, webm, mov ou m4v).");
+                return;
+            }
         }
         var spec = BuildPreviewSpec();
         if (spec is null) return;
@@ -617,43 +882,57 @@ public sealed class ReactionEditDialog : Form
         MessageBox.Show(this, message, "Reação", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
+    // ------------------------------------------------------------------ save
     private void OnOk()
     {
         var label = _txtName.Text.Trim();
         if (label.Length == 0) { Warn("Informe um nome para a reação."); _txtName.Focus(); return; }
-        if (_cboSize.SelectedItem is not SizeChoice sizeOpt) return;
         var visualDurationMs = (int)Math.Round(_numVisualDuration.Value * 1000m);
         if (visualDurationMs <= 0) { Warn("Informe uma duração de imagem/vídeo maior que zero."); return; }
         var audioDurationMs = (int)Math.Round(_numAudioDuration.Value * 1000m);
         if (audioDurationMs <= 0) { Warn("Informe uma duração de áudio maior que zero."); return; }
 
-        var visualPath = EffectiveVisualPath;
-        if (string.IsNullOrWhiteSpace(visualPath))
+        if (_items.Count == 0)
         {
-            Warn("Escolha uma imagem, um GIF ou um vídeo.");
+            Warn("Adicione pelo menos uma imagem, um GIF ou um vídeo.");
             return;
         }
-        if (!File.Exists(visualPath))
+        for (var i = 0; i < _items.Count; i++)
         {
-            Warn("O arquivo de imagem/vídeo não existe mais:\n" + visualPath + "\nEscolha outro.");
-            return;
+            var item = _items[i];
+            var src = ResolveMediaSource(item);
+            if (string.IsNullOrWhiteSpace(src) || !File.Exists(src))
+            {
+                Warn($"O arquivo de mídia {i + 1} não existe mais:\n" + (src ?? item.Path) + "\nEscolha outro.");
+                return;
+            }
+            if (!ReactionTypes.IsImageFile(src) && !ReactionTypes.IsVideoFile(src))
+            {
+                Warn($"A mídia {i + 1} precisa ser uma imagem (png, jpg, jpeg, gif, webp ou bmp) ou um vídeo (mp4, webm, mov ou m4v).");
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(item.PendingSource) && !CheckSize(item.PendingSource!)) return;
+            MediaGeometry.Normalize(item);
+            if (ReactionTypes.IsVideoMedia(item))
+            {
+                item.Muted ??= false;
+                item.VolumePct = Math.Clamp(item.VolumePct ?? ReactionTypes.DefaultVideoVolumePct,
+                    ReactionTypes.MinVideoVolumePct, ReactionTypes.MaxVideoVolumePct);
+            }
+            else
+            {
+                item.Muted = null;
+                item.VolumePct = null;
+            }
         }
-        var isVideo = ReactionTypes.IsVideoFile(visualPath);
-        if (!isVideo && !ReactionTypes.IsImageFile(visualPath))
-        {
-            Warn("A mídia precisa ser uma imagem (png, jpg, jpeg, gif, webp ou bmp) ou um vídeo (mp4, webm, mov ou m4v).");
-            return;
-        }
+
         var effectiveAudio = EffectiveAudioPath;
         if (effectiveAudio is not null)
         {
             if (!File.Exists(effectiveAudio)) { Warn("O arquivo MP3 não existe mais:\n" + effectiveAudio + "\nEscolha outro."); return; }
             if (!ReactionTypes.IsMp3File(effectiveAudio)) { Warn("O áudio precisa ser um arquivo .mp3."); return; }
+            if (_pickedAudio is not null && !CheckSize(_pickedAudio)) return;
         }
-
-        // Validate size limit of newly picked files that will be used.
-        if (_pickedVisual is not null && !CheckSize(_pickedVisual)) return;
-        if (_pickedAudio is not null && effectiveAudio is not null && !CheckSize(_pickedAudio)) return;
 
         var result = Drafts.Clone(_draft);
         result.IsNew = _isNew;
@@ -663,51 +942,47 @@ public sealed class ReactionEditDialog : Form
         }
         var id = result.Def.Id;
         result.Def.Label = label;
-        result.Def.SizePct = sizeOpt.Pct;
         result.Def.VisualDurationMs = visualDurationMs;
         result.Def.AudioDurationMs = audioDurationMs;
         result.Def.TransparencyPct = (int)_numTransparency.Value;
-        result.Def.VideoMuted = isVideo ? _videoMuted : null;
         result.Def.Mp3VolumePct = Math.Clamp(_mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
+        result.Def.SizePct = null;
+        result.Def.VideoMuted = null;
         result.Def.DurationMs = null;
         result.Def.ImageFadeMs = null;
-        result.NewImageSource = null;
-        result.NewVideoSource = null;
-        result.NewAudioSource = null;
         result.Def.Image = null;
         result.Def.Video = null;
         result.Def.Audio = null;
+        result.NewAudioSource = null;
 
-        if (_pickedVisual is not null)
+        // Clone the edited media items (pending sources are preserved so the
+        // MainForm can copy them on save).
+        var media = _items.Select(m => m.Clone()).ToList();
+        var usedPaths = new HashSet<string>(
+            media.Where(m => string.IsNullOrWhiteSpace(m.PendingSource) && !string.IsNullOrWhiteSpace(m.Path)).Select(m => m.Path),
+            StringComparer.OrdinalIgnoreCase);
+        var next = 1;
+        foreach (var item in media)
         {
-            var ext = Path.GetExtension(_pickedVisual).ToLowerInvariant();
-            if (isVideo)
+            if (string.IsNullOrWhiteSpace(item.PendingSource)) continue;
+            var ext = Path.GetExtension(item.PendingSource!).ToLowerInvariant();
+            var isVideo = ReactionTypes.IsVideoFile(item.PendingSource!);
+            string rel;
+            do
             {
-                result.Def.Video = new MediaRef
-                {
-                    Path = $"assets/reactions/{id}-video{ext}",
-                    Mime = ReactionTypes.MimeFor(_pickedVisual) ?? "video/mp4"
-                };
-                result.NewVideoSource = _pickedVisual;
-            }
-            else
-            {
-                result.Def.Image = new MediaRef
-                {
-                    Path = $"assets/reactions/{id}-image{ext}",
-                    Mime = ReactionTypes.MimeFor(_pickedVisual) ?? "image/png"
-                };
-                result.NewImageSource = _pickedVisual;
-            }
+                rel = $"assets/reactions/{id}-media{next}{ext}";
+                next++;
+            } while (!usedPaths.Add(rel));
+            item.Path = rel;
+            item.Mime = ReactionTypes.MimeFor(item.PendingSource!) ?? (isVideo ? "video/mp4" : "image/png");
         }
-        else if (isVideo)
+        // Ensure every saved media item has a unique path (legacy/manual drafts).
+        if (media.Any(m => string.IsNullOrWhiteSpace(m.Path)))
         {
-            if (_draft.Def.Video is not null) result.Def.Video = _draft.Def.Video.Clone();
+            Warn("Uma das mídias está sem arquivo. Remova-a e adicione novamente.");
+            return;
         }
-        else if (_draft.Def.Image is not null)
-        {
-            result.Def.Image = _draft.Def.Image.Clone();
-        }
+        result.Def.Media = media;
 
         if (effectiveAudio is not null)
         {
@@ -725,13 +1000,6 @@ public sealed class ReactionEditDialog : Form
             {
                 result.Def.Audio = _draft.Def.Audio.Clone();
             }
-        }
-
-        // New reactions (and legacy refs whose file vanished) must resolve to media.
-        if (result.Def.Image is null && result.Def.Video is null)
-        {
-            Warn("Escolha uma imagem, um GIF ou um vídeo.");
-            return;
         }
 
         ResultDraft = result;

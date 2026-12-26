@@ -36,10 +36,21 @@ public static class PublishService
             catch { /* ignore malformed path */ }
         }
         if (cfg.Overlay is not null) Add(cfg.Overlay.Image?.Path);
+        if (cfg.ProMax is not null)
+        {
+            Add(cfg.ProMax.Alarm?.Path);
+            Add(cfg.ProMax.Alert?.Path);
+            Add(cfg.ProMax.Art?.Path);
+        }
+        if (cfg.Gustavo is not null)
+        {
+            Add(cfg.Gustavo.Vid1?.Path);
+            Add(cfg.Gustavo.Vid2?.Path);
+            Add(cfg.Gustavo.Art?.Path);
+        }
         foreach (var r in cfg.Reactions)
         {
-            Add(r.Image?.Path);
-            Add(r.Video?.Path);
+            foreach (var m in r.Media ?? new List<MediaItem>()) Add(m?.Path);
             Add(r.Audio?.Path);
         }
         return set;

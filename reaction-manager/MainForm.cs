@@ -9,11 +9,14 @@ public sealed class MainForm : Form
     private HashSet<string> _knownAssets = new(StringComparer.OrdinalIgnoreCase);
     private OverlayConfig? _overlay;
     private string? _newOverlaySource;
+    private SpecialMediaDraft _special = new();
     private bool _busy;
     private bool _updatingOverlayUi;
 
     private readonly Label _lblRepo = new();
     private readonly Button _btnChooseRepo = new();
+    private readonly Label _lblSpecialSummary = new();
+    private readonly Button _btnEditSpecial = new();
     private readonly ListView _list = new();
     private readonly Button _btnAdd = new();
     private readonly Button _btnEdit = new();
@@ -84,8 +87,8 @@ public sealed class MainForm : Form
     {
         Text = "Gerenciador de Reações — Reels Live";
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(1080, 764);
-        MinimumSize = new Size(860, 580);
+        ClientSize = new Size(1080, 912);
+        MinimumSize = new Size(860, 640);
         FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = true;
         AutoScroll = true;
@@ -147,8 +150,8 @@ public sealed class MainForm : Form
         _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
         _list.Columns.Add("#", 36);
         _list.Columns.Add("Reação", 244);
-        _list.Columns.Add("Mídia", 146);
-        _list.Columns.Add("Tamanho", 70);
+        _list.Columns.Add("Mídias", 146);
+        _list.Columns.Add("Qtd", 70);
         _list.Columns.Add("Dur. imagem/vídeo", 122);
         _list.Columns.Add("Dur. áudio", 90);
         _list.Columns.Add("Transparência", 110);
@@ -295,11 +298,35 @@ public sealed class MainForm : Form
         };
         grpOverlay.Controls.Add(overlayHint2);
 
+        // PRO MAX + GUSTAVO media and volumes
+        var grpSpecial = new GroupBox
+        {
+            Text = "PRO MAX e GUSTAVO (mídias e volumes — animações, tempos e cooldowns não mudam)",
+            Location = new Point(16, 624),
+            Size = new Size(1048, 132),
+            BackColor = Color.White
+        };
+        Controls.Add(grpSpecial);
+
+        _lblSpecialSummary.Location = new Point(14, 28);
+        _lblSpecialSummary.Size = new Size(856, 90);
+        _lblSpecialSummary.Font = new Font("Segoe UI", 9f);
+        _lblSpecialSummary.ForeColor = Color.FromArgb(50, 56, 68);
+        _lblSpecialSummary.AutoEllipsis = true;
+        grpSpecial.Controls.Add(_lblSpecialSummary);
+
+        _btnEditSpecial.Text = "Editar PRO MAX / GUSTAVO…";
+        _btnEditSpecial.Location = new Point(880, 36);
+        _btnEditSpecial.Size = new Size(152, 60);
+        _btnEditSpecial.UseVisualStyleBackColor = true;
+        _btnEditSpecial.Click += (_, _) => EditSpecial();
+        grpSpecial.Controls.Add(_btnEditSpecial);
+
         // Log + actions
-        var lblLog = new Label { Text = "Registro:", Location = new Point(20, 624), Size = new Size(200, 22), ForeColor = Color.FromArgb(50, 56, 68) };
+        var lblLog = new Label { Text = "Registro:", Location = new Point(20, 768), Size = new Size(200, 22), ForeColor = Color.FromArgb(50, 56, 68) };
         Controls.Add(lblLog);
 
-        _txtLog.Location = new Point(16, 648);
+        _txtLog.Location = new Point(16, 792);
         _txtLog.Size = new Size(860, 100);
         _txtLog.Multiline = true;
         _txtLog.ReadOnly = true;
@@ -309,7 +336,7 @@ public sealed class MainForm : Form
         Controls.Add(_txtLog);
 
         _btnSave.Text = "Salvar e publicar no Git";
-        _btnSave.Location = new Point(892, 648);
+        _btnSave.Location = new Point(892, 792);
         _btnSave.Size = new Size(172, 52);
         _btnSave.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         _btnSave.BackColor = Color.FromArgb(22, 163, 74);
@@ -322,7 +349,7 @@ public sealed class MainForm : Form
         Controls.Add(_btnSave);
 
         _btnReload.Text = "Recarregar do disco";
-        _btnReload.Location = new Point(892, 708);
+        _btnReload.Location = new Point(892, 852);
         _btnReload.Size = new Size(172, 40);
         _btnReload.UseVisualStyleBackColor = true;
         _btnReload.Click += (_, _) => ReloadFromDiskClicked();
@@ -341,9 +368,56 @@ public sealed class MainForm : Form
         _knownAssets = PublishService.CollectReferencedAssetPaths(_repoRoot, cfg);
         _overlay = cfg.Overlay?.Clone();
         _newOverlaySource = null;
+        _special = new SpecialMediaDraft
+        {
+            ProMax = cfg.ProMax?.Clone() ?? new ProMaxConfig(),
+            Gustavo = cfg.Gustavo?.Clone() ?? new GustavoConfig()
+        };
         _lblRepo.Text = "Projeto: " + _repoRoot;
         RefreshList();
         RefreshOverlayUi();
+        RefreshSpecialUi();
+    }
+
+    // ------------------------------------------------------- PRO MAX / GUSTAVO
+    private static string SpecialFileLabel(string key, MediaRef media, SpecialMediaDraft special)
+    {
+        var pending = special.PendingSources.TryGetValue(key, out var src) && !string.IsNullOrWhiteSpace(src);
+        var effective = pending ? src : media.Path;
+        var name = string.IsNullOrWhiteSpace(effective) ? "(sem arquivo)" : Path.GetFileName(effective);
+        return name + (pending ? " (novo)" : "");
+    }
+
+    private void RefreshSpecialUi()
+    {
+        var pm = _special.ProMax;
+        var gu = _special.Gustavo;
+        _lblSpecialSummary.Text =
+            "PRO MAX: Cartão 1 (alarme) = " + SpecialFileLabel(SpecialMediaDraft.ProMaxAlarmKey, pm.Alarm, _special) +
+            " · Cartão 2 (alerta) = " + SpecialFileLabel(SpecialMediaDraft.ProMaxAlertKey, pm.Alert, _special) +
+            " · Arte = " + SpecialFileLabel(SpecialMediaDraft.ProMaxArtKey, pm.Art, _special) +
+            " · Volume do alarme = " + pm.VolumePct + "%\r\n" +
+            "GUSTAVO: Cartão 1 = " + SpecialFileLabel(SpecialMediaDraft.GustavoVid1Key, gu.Vid1, _special) +
+            " · Cartão 2 = " + SpecialFileLabel(SpecialMediaDraft.GustavoVid2Key, gu.Vid2, _special) +
+            " · Arte = " + SpecialFileLabel(SpecialMediaDraft.GustavoArtKey, gu.Art, _special) +
+            " · Volume do som = " + gu.VolumePct + "%\r\n" +
+            "Aceita GIF, imagem (PNG/JPG/WEBP/BMP) ou vídeo (MP4/WEBM/MOV/M4V) em cada posição; as animações e os cooldowns continuam iguais.";
+        UpdateSpecialEnabled();
+    }
+
+    private void UpdateSpecialEnabled()
+    {
+        _btnEditSpecial.Enabled = !_busy;
+    }
+
+    private void EditSpecial()
+    {
+        if (_busy) return;
+        using var dlg = new SpecialMediaDialog(_special, _repoRoot);
+        if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResultDraft is null) return;
+        _special = dlg.ResultDraft;
+        RefreshSpecialUi();
+        AppendLog("Mídias/volumes de PRO MAX e GUSTAVO alterados (pendente de salvar).");
     }
 
     private void RefreshList(int? selectIndex = null)
@@ -360,8 +434,8 @@ public sealed class MainForm : Form
                 {
                     (i + 1).ToString(CultureInfo.InvariantCulture),
                     d.Label,
-                    ReactionTypes.DisplayName(d.Audio is not null),
-                    d.SizePct + "%",
+                    ReactionTypes.MediaSummary(d),
+                    d.Media.Count + (d.Audio is not null ? " + MP3" : ""),
                     ReactionTypes.FormatDuration(d.VisualDurationMs),
                     ReactionTypes.FormatDuration(d.AudioDurationMs),
                     d.TransparencyPct + "%"
@@ -490,7 +564,6 @@ public sealed class MainForm : Form
             Def = new ReactionDef
             {
                 Label = "",
-                SizePct = 100,
                 VisualDurationMs = ReactionTypes.DefaultVisualDurationMs,
                 AudioDurationMs = ReactionTypes.DefaultAudioDurationMs,
                 TransparencyPct = ReactionTypes.DefaultTransparencyPct
@@ -622,6 +695,8 @@ public sealed class MainForm : Form
         {
             Version = 1,
             Overlay = _overlay?.Clone(),
+            ProMax = _special.ProMax.Clone(),
+            Gustavo = _special.Gustavo.Clone(),
             Reactions = _drafts.Select(d => d.Def.Clone()).ToList()
         };
         ConfigStore.Normalize(cfg);
@@ -640,8 +715,6 @@ public sealed class MainForm : Form
                 throw new InvalidOperationException($"Duração imagem/vídeo inválida na reação \"{def.Label}\".");
             if (def.AudioDurationMs <= 0)
                 throw new InvalidOperationException($"Duração áudio inválida na reação \"{def.Label}\".");
-            if (def.SizePct is not (25 or 50 or 75 or 100))
-                throw new InvalidOperationException($"Tamanho inválido na reação \"{def.Label}\" (use 100%, 75%, 50% ou 25%).");
 
             void RequireMedia(MediaRef? media, string what)
             {
@@ -649,11 +722,17 @@ public sealed class MainForm : Form
                     throw new InvalidOperationException($"A reação \"{def.Label}\" precisa de {what}.");
                 RequireReactionAssetPath(media.Path, $"reação \"{def.Label}\"");
             }
-            if (def.Image is not null && def.Video is not null)
-                throw new InvalidOperationException($"A reação \"{def.Label}\" tem imagem e vídeo ao mesmo tempo; escolha só um.");
-            var visual = def.Video ?? def.Image
-                ?? throw new InvalidOperationException($"A reação \"{def.Label}\" precisa de uma imagem ou de um vídeo.");
-            RequireMedia(visual, "uma imagem ou um vídeo");
+            if (def.Media.Count == 0)
+                throw new InvalidOperationException($"A reação \"{def.Label}\" precisa de pelo menos uma imagem, GIF ou vídeo.");
+            var seenMediaPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var m in def.Media)
+            {
+                if (m is null || string.IsNullOrWhiteSpace(m.Path))
+                    throw new InvalidOperationException($"A reação \"{def.Label}\" tem uma mídia sem arquivo.");
+                RequireReactionAssetPath(m.Path, $"reação \"{def.Label}\"");
+                if (!seenMediaPaths.Add(m.Path))
+                    throw new InvalidOperationException($"A reação \"{def.Label}\" referencia o mesmo arquivo de mídia mais de uma vez: {m.Path}");
+            }
             // MP3 is optional for both images/GIFs and videos.
             if (def.Audio is not null) RequireMedia(def.Audio, "um áudio MP3");
 
@@ -664,8 +743,9 @@ public sealed class MainForm : Form
                     throw new InvalidOperationException($"Mídia sem caminho de destino na reação \"{def.Label}\".");
                 pending.Add(new PendingCopy(Path.GetFullPath(source), ConfigStore.ResolveExtensionPath(_repoRoot, rel)));
             }
-            AddPending(draft.NewImageSource, def.Image?.Path);
-            AddPending(draft.NewVideoSource, def.Video?.Path);
+            var draftMedia = draft.Def.Media ?? new List<MediaItem>();
+            for (var mi = 0; mi < def.Media.Count && mi < draftMedia.Count; mi++)
+                AddPending(draftMedia[mi]?.PendingSource, def.Media[mi].Path);
             AddPending(draft.NewAudioSource, def.Audio?.Path);
         }
 
@@ -682,6 +762,30 @@ public sealed class MainForm : Form
             if (!string.IsNullOrWhiteSpace(_newOverlaySource))
                 pending.Add(new PendingCopy(Path.GetFullPath(_newOverlaySource), ConfigStore.ResolveExtensionPath(_repoRoot, rel)));
         }
+
+        // PRO MAX / GUSTAVO media slots + pending copies. Default paths live
+        // outside assets/reactions/ (assets/gem-*.gif, assets/gustavo/*), so
+        // those are allowed as-is; newly picked files always go to assets/reactions/.
+        void AddSpecialSlot(string key, MediaRef? media, string context)
+        {
+            if (media is null || string.IsNullOrWhiteSpace(media.Path))
+                throw new InvalidOperationException("Mídia ausente em " + context + ".");
+            if (!ReactionTypes.IsImageFile(media.Path) && !ReactionTypes.IsVideoFile(media.Path))
+                throw new InvalidOperationException($"Mídia inválida em {context}: {media.Path} (use imagem/GIF ou vídeo).");
+            RequireSpecialAssetPath(media.Path, context);
+            if (_special.PendingSources.TryGetValue(key, out var source) && !string.IsNullOrWhiteSpace(source))
+            {
+                if (!media.Path.StartsWith("assets/reactions/", StringComparison.Ordinal))
+                    throw new InvalidOperationException($"Mídia nova em {context} precisa ficar em assets/reactions/: {media.Path}");
+                pending.Add(new PendingCopy(Path.GetFullPath(source), ConfigStore.ResolveExtensionPath(_repoRoot, media.Path)));
+            }
+        }
+        AddSpecialSlot(SpecialMediaDraft.ProMaxAlarmKey, cfg.ProMax?.Alarm, "PRO MAX (cartão 1 — alarme)");
+        AddSpecialSlot(SpecialMediaDraft.ProMaxAlertKey, cfg.ProMax?.Alert, "PRO MAX (cartão 2 — alerta)");
+        AddSpecialSlot(SpecialMediaDraft.ProMaxArtKey, cfg.ProMax?.Art, "PRO MAX (arte)");
+        AddSpecialSlot(SpecialMediaDraft.GustavoVid1Key, cfg.Gustavo?.Vid1, "GUSTAVO (cartão 1)");
+        AddSpecialSlot(SpecialMediaDraft.GustavoVid2Key, cfg.Gustavo?.Vid2, "GUSTAVO (cartão 2)");
+        AddSpecialSlot(SpecialMediaDraft.GustavoArtKey, cfg.Gustavo?.Art, "GUSTAVO (arte)");
 
         PublishService.ValidatePendingCopies(pending);
         var pendingDest = new HashSet<string>(pending.Select(p => p.DestinationFullPath), StringComparer.OrdinalIgnoreCase);
@@ -701,6 +805,18 @@ public sealed class MainForm : Form
         try { resolved = ConfigStore.ResolveExtensionPath(_repoRoot, extensionRelPath); }
         catch { throw new InvalidOperationException($"Caminho de mídia inválido em {context}: {extensionRelPath}"); }
         if (!extensionRelPath.StartsWith("assets/reactions/", StringComparison.Ordinal) ||
+            !resolved.StartsWith(assetsDir, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Caminho de mídia inesperado em {context}: {extensionRelPath}");
+    }
+
+    private void RequireSpecialAssetPath(string extensionRelPath, string context)
+    {
+        var assetsDir = Path.GetFullPath(Path.Combine(ConfigStore.HostDir(_repoRoot), "assets"))
+                        + Path.DirectorySeparatorChar;
+        string resolved;
+        try { resolved = ConfigStore.ResolveExtensionPath(_repoRoot, extensionRelPath); }
+        catch { throw new InvalidOperationException($"Caminho de mídia inválido em {context}: {extensionRelPath}"); }
+        if (!extensionRelPath.StartsWith("assets/", StringComparison.Ordinal) ||
             !resolved.StartsWith(assetsDir, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Caminho de mídia inesperado em {context}: {extensionRelPath}");
     }
@@ -750,13 +866,14 @@ public sealed class MainForm : Form
         _knownAssets = fileResult.NewReferencedAssets;
         foreach (var d in _drafts)
         {
-            d.NewImageSource = null;
-            d.NewVideoSource = null;
+            foreach (var m in d.Def.Media) m.PendingSource = null;
             d.NewAudioSource = null;
         }
         _newOverlaySource = null;
+        _special.PendingSources.Clear();
         RefreshList();
         RefreshOverlayUi();
+        RefreshSpecialUi();
         AppendLog("Arquivos salvos no repositório.");
 
         GitResult git;
@@ -798,6 +915,7 @@ public sealed class MainForm : Form
         _btnSave.Text = busy ? "Publicando..." : "Salvar e publicar no Git";
         UpdateReactionButtons();
         UpdateOverlayEnabled();
+        UpdateSpecialEnabled();
         UseWaitCursor = busy;
     }
 

@@ -79,6 +79,16 @@ public static class ConfigStore
         cfg.Reactions ??= new List<ReactionDef>();
         cfg.Reactions.RemoveAll(r => r is null);
         foreach (var r in cfg.Reactions) NormalizeReaction(r);
+        cfg.ProMax ??= new ProMaxConfig();
+        cfg.ProMax.Alarm = NormalizeSpecialSlot(cfg.ProMax.Alarm, SpecialMediaDefaults.ProMaxAlarmPath, SpecialMediaDefaults.ProMaxAlarmMime);
+        cfg.ProMax.Alert = NormalizeSpecialSlot(cfg.ProMax.Alert, SpecialMediaDefaults.ProMaxAlertPath, SpecialMediaDefaults.ProMaxAlertMime);
+        cfg.ProMax.Art = NormalizeSpecialSlot(cfg.ProMax.Art, SpecialMediaDefaults.ProMaxArtPath, SpecialMediaDefaults.ProMaxArtMime);
+        cfg.ProMax.VolumePct = Math.Clamp(cfg.ProMax.VolumePct, SpecialMediaDefaults.MinVolumePct, SpecialMediaDefaults.MaxVolumePct);
+        cfg.Gustavo ??= new GustavoConfig();
+        cfg.Gustavo.Vid1 = NormalizeSpecialSlot(cfg.Gustavo.Vid1, SpecialMediaDefaults.GustavoVid1Path, SpecialMediaDefaults.GustavoVid1Mime);
+        cfg.Gustavo.Vid2 = NormalizeSpecialSlot(cfg.Gustavo.Vid2, SpecialMediaDefaults.GustavoVid2Path, SpecialMediaDefaults.GustavoVid2Mime);
+        cfg.Gustavo.Art = NormalizeSpecialSlot(cfg.Gustavo.Art, SpecialMediaDefaults.GustavoArtPath, SpecialMediaDefaults.GustavoArtMime);
+        cfg.Gustavo.VolumePct = Math.Clamp(cfg.Gustavo.VolumePct, SpecialMediaDefaults.MinVolumePct, SpecialMediaDefaults.MaxVolumePct);
         if (cfg.Overlay is not null)
         {
             cfg.Overlay.Image ??= new MediaRef();
@@ -92,12 +102,27 @@ public static class ConfigStore
         }
     }
 
+    private static MediaRef NormalizeSpecialSlot(MediaRef? slot, string defaultPath, string defaultMime)
+    {
+        if (slot is null) return new MediaRef { Path = defaultPath, Mime = defaultMime };
+        slot.Path = (slot.Path ?? "").Trim().Replace('\\', '/');
+        slot.Mime ??= "";
+        if (slot.Path.Length == 0)
+        {
+            slot.Path = defaultPath;
+            slot.Mime = defaultMime;
+        }
+        else if (string.IsNullOrWhiteSpace(slot.Mime))
+        {
+            slot.Mime = ReactionTypes.MimeFor(slot.Path) ?? defaultMime;
+        }
+        return slot;
+    }
+
     public static void NormalizeReaction(ReactionDef r)
     {
         r.Id = (r.Id ?? "").Trim();
         r.Label = (r.Label ?? "").Trim();
-        if (r.SizePct <= 0) r.SizePct = 100;
-        r.SizePct = Math.Clamp(r.SizePct, 5, 100);
 
         // Migrate old configs where durationMs was both the visual runtime and
         // the audio cap, and imageFadeMs was the early image fade (jade alert):
@@ -119,15 +144,93 @@ public static class ConfigStore
         r.ImageFadeMs = null;
 
         r.TransparencyPct = Math.Clamp(r.TransparencyPct, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
-        // Video sound: explicit choice, persisted for video reactions. Legacy
-        // configs without `videoMuted` keep the old rule (muted when there is
-        // an MP3). Image/GIF reactions have no video and omit the field.
-        if (r.Video is not null) r.VideoMuted ??= r.Audio is not null;
-        else r.VideoMuted = null;
         r.Mp3VolumePct = Math.Clamp(r.Mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
-        if (r.Image is not null) { r.Image.Path = (r.Image.Path ?? "").Replace('\\', '/'); r.Image.Mime ??= ""; }
-        if (r.Video is not null) { r.Video.Path = (r.Video.Path ?? "").Replace('\\', '/'); r.Video.Mime ??= ""; }
-        if (r.Audio is not null) { r.Audio.Path = (r.Audio.Path ?? "").Replace('\\', '/'); r.Audio.Mime ??= ""; }
+
+        // Audio MP3 (optional).
+        if (r.Audio is not null)
+        {
+            r.Audio.Path = (r.Audio.Path ?? "").Trim().Replace('\\', '/');
+            r.Audio.Mime ??= "";
+            if (r.Audio.Path.Length == 0) r.Audio = null;
+            else if (string.IsNullOrWhiteSpace(r.Audio.Mime)) r.Audio.Mime = ReactionTypes.MimeFor(r.Audio.Path) ?? "";
+        }
+
+        // Multi-media list. Legacy configs had a single `image` and/or `video`
+        // plus a reaction-level `sizePct` and `videoMuted`; those migrate into
+        // the first media item(s) using the old full-screen centered box.
+        var media = new List<MediaItem>();
+        if (r.Media is not null)
+        {
+            foreach (var m in r.Media)
+            {
+                if (m is null) continue;
+                if (!string.IsNullOrWhiteSpace(m.Path)) media.Add(m);
+            }
+        }
+        if (media.Count == 0)
+        {
+            var legacySize = r.SizePct is > 0 ? Math.Clamp(r.SizePct.Value, (int)MediaGeometry.MinSizePct, (int)MediaGeometry.MaxSizePct) : 100;
+            // Video sound: explicit choice, persisted for video reactions. Legacy
+            // configs without `videoMuted` keep the old rule (muted when there is
+            // an MP3). Image/GIF items never carry video sound fields.
+            var legacyVideoMuted = r.VideoMuted ?? (r.Audio is not null);
+            if (r.Image is not null && !string.IsNullOrWhiteSpace(r.Image.Path))
+            {
+                media.Add(new MediaItem
+                {
+                    Path = (r.Image.Path ?? "").Trim().Replace('\\', '/'),
+                    Mime = r.Image.Mime ?? "",
+                    XPct = MediaGeometry.DefaultXPct,
+                    YPct = MediaGeometry.DefaultYPct,
+                    WPct = legacySize,
+                    HPct = legacySize
+                });
+            }
+            if (r.Video is not null && !string.IsNullOrWhiteSpace(r.Video.Path))
+            {
+                media.Add(new MediaItem
+                {
+                    Path = (r.Video.Path ?? "").Trim().Replace('\\', '/'),
+                    Mime = r.Video.Mime ?? "",
+                    XPct = MediaGeometry.DefaultXPct,
+                    YPct = MediaGeometry.DefaultYPct,
+                    WPct = legacySize,
+                    HPct = legacySize,
+                    Muted = legacyVideoMuted,
+                    VolumePct = ReactionTypes.DefaultVideoVolumePct
+                });
+            }
+        }
+
+        foreach (var m in media)
+        {
+            m.Path = (m.Path ?? "").Trim().Replace('\\', '/');
+            m.Mime ??= "";
+            if (string.IsNullOrWhiteSpace(m.Mime)) m.Mime = ReactionTypes.MimeFor(m.Path) ?? "";
+            MediaGeometry.Normalize(m);
+            if (ReactionTypes.IsVideoMedia(m))
+            {
+                // Legacy new-format item without an explicit sound choice keeps
+                // the old rule: muted when paired with an MP3, otherwise own sound.
+                m.Muted ??= r.Audio is not null;
+                m.VolumePct = Math.Clamp(m.VolumePct ?? ReactionTypes.DefaultVideoVolumePct,
+                    ReactionTypes.MinVideoVolumePct, ReactionTypes.MaxVideoVolumePct);
+            }
+            else
+            {
+                m.Muted = null;
+                m.VolumePct = null;
+            }
+        }
+        r.Media = media;
+
+        // Legacy fields are fully migrated now; never write them back.
+        r.SizePct = null;
+        r.VideoMuted = null;
+        r.DurationMs = null;
+        r.ImageFadeMs = null;
+        r.Image = null;
+        r.Video = null;
     }
 
     public static string SerializeConfigJson(ReactionsConfig cfg)

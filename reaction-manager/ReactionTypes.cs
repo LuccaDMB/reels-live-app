@@ -20,8 +20,31 @@ public static class ReactionTypes
     public const int MinMp3VolumePct = 0;
     public const int MaxMp3VolumePct = 100;
 
-    // A reaction is just an image/GIF/video ("Imagem/Vídeo") with an optional MP3.
+    // Video (own sound) volume percentage, per media item (0 = silent, 100 = full).
+    public const int DefaultVideoVolumePct = 100;
+    public const int MinVideoVolumePct = 0;
+    public const int MaxVideoVolumePct = 100;
+
+    // A reaction is any mix of images/GIFs/videos ("Imagem/Vídeo") with an optional MP3.
     public static string DisplayName(bool hasAudio) => hasAudio ? "Imagem/Vídeo + MP3" : "Imagem/Vídeo";
+
+    public static bool IsVideoMedia(MediaItem m) =>
+        m.IsVideo;
+
+    // Compact summary for list columns, e.g. "1 imagem/GIF, 1 vídeo" or
+    // "2 imagens, 1 GIF, 2 vídeos" for the manager.
+    public static string MediaSummary(ReactionDef r)
+    {
+        var list = r.Media ?? new List<MediaItem>();
+        var videos = list.Count(m => IsVideoMedia(m));
+        var gifs = list.Count(m => !IsVideoMedia(m) && Path.GetExtension(m.Path ?? "").Equals(".gif", StringComparison.OrdinalIgnoreCase));
+        var images = list.Count - videos - gifs;
+        var parts = new List<string>();
+        if (images > 0) parts.Add(images + (images == 1 ? " imagem" : " imagens"));
+        if (gifs > 0) parts.Add(gifs + (gifs == 1 ? " GIF" : " GIFs"));
+        if (videos > 0) parts.Add(videos + (videos == 1 ? " vídeo" : " vídeos"));
+        return parts.Count == 0 ? "sem mídia" : string.Join(", ", parts);
+    }
 
     // `videoMuted` is the user's choice for the video's own sound: true = muted
     // (loops silently), false = plays its own sound; MP3 is independent.

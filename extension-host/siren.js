@@ -56,9 +56,12 @@
 
   // PRO MAX alarm: "Nuclear Alarm Siren" (bundled audio so the offscreen
   // document can play it immediately, with no YouTube autoplay blocking).
-  function playAtomicSiren(durationSeconds = 10) {
+  // `volume` is 0-1 (from proMax.volumePct in reactions.json, default 1).
+  function playAtomicSiren(durationSeconds = 10, volume = 1) {
     stopSiren();
     const total = Math.max(2, durationSeconds);
+    const volNum = Number(volume);
+    const baseVolume = Number.isFinite(volNum) ? Math.max(0, Math.min(1, volNum)) : 1;
 
     try {
       if (!alarmEl) {
@@ -67,7 +70,7 @@
         alarmEl.preload = 'auto';
       }
       alarmEl.currentTime = 0;
-      alarmEl.volume = 1;
+      alarmEl.volume = baseVolume;
       const playPromise = alarmEl.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
@@ -77,7 +80,7 @@
               alarmEl.currentTime = 0;
             }
           } catch {}
-          playSynthSiren(total);
+          playSynthSiren(total, baseVolume);
         });
       }
 
@@ -87,7 +90,7 @@
         const steps = 14;
         fadeInterval = setInterval(() => {
           step++;
-          if (alarmEl) alarmEl.volume = Math.max(0, 1 - step / steps);
+          if (alarmEl) alarmEl.volume = Math.max(0, baseVolume * (1 - step / steps));
           if (step >= steps) {
             clearInterval(fadeInterval);
             fadeInterval = null;
@@ -107,23 +110,26 @@
       }, total * 1000);
       return true;
     } catch {
-      playSynthSiren(total);
+      playSynthSiren(total, baseVolume);
       return true;
     }
   }
 
   // Fallback synthesized air-raid siren if the bundled audio cannot play.
-  function playSynthSiren(durationSeconds = 10) {
+  function playSynthSiren(durationSeconds = 10, volume = 1) {
     stopSiren();
     const ctx = ensureContext();
     if (!ctx) return false;
     const now = ctx.currentTime;
     const total = Math.max(2, durationSeconds);
+    const volNum = Number(volume);
+    const baseVolume = Number.isFinite(volNum) ? Math.max(0, Math.min(1, volNum)) : 1;
+    const peak = 0.35 * baseVolume;
 
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.0001, now);
-    masterGain.gain.linearRampToValueAtTime(0.35, now + 0.3);
-    masterGain.gain.setValueAtTime(0.35, now + total - 0.6);
+    masterGain.gain.linearRampToValueAtTime(peak, now + 0.3);
+    masterGain.gain.setValueAtTime(peak, now + total - 0.6);
     masterGain.gain.exponentialRampToValueAtTime(0.0001, now + total);
 
     const filter = ctx.createBiquadFilter();
@@ -220,7 +226,7 @@
     } catch {}
   }
 
-  function playGustavoSound(src) {
+  function playGustavoSound(src, volume = 1) {
     stopGustavoSound();
     if (!src) return false;
     try {
@@ -228,7 +234,8 @@
       gustavoEl = el;
       el.preload = 'auto';
       el.loop = true;
-      el.volume = 1;
+      const volNum = Number(volume);
+      el.volume = Number.isFinite(volNum) ? Math.max(0, Math.min(1, volNum)) : 1;
       const clear = () => {
         if (gustavoEl === el) {
           el.onended = null;

@@ -2,22 +2,30 @@
   if (window.__reelsHostOverlayLoaded) return;
   window.__reelsHostOverlayLoaded = true;
 
-  // Direct Tenor URLs are allowed by Instagram's CSP as a last-resort fallback.
+  // Direct Tenor URLs are allowed by Instagram's CSP as a last-resort fallback
+  // for the DEFAULT PRO MAX GIF slots and the default GUSTAVO art only.
   const GIF_FALLBACK = {
     alarm: 'https://media1.tenor.com/m/xXQrcrH2WyQAAAAC/gem-alarm-gem.gif',
     alert: 'https://media1.tenor.com/m/-KUiw10PmTgAAAAC/gem-alert.gif'
   };
-  const PLACEHOLDER_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
-
-  // REELS DO GUSTAVO: same show/cooldown as PRO MAX but with two muted videos +
-  // the Tenor dog gif as the flip art (sound comes from the offscreen engine),
-  // and it never grants a vote.
-  const GUSTAVO_MEDIA_PATHS = {
-    vid1: 'assets/gustavo/1.mp4',
-    vid2: 'assets/gustavo/2.mp4',
-    art: 'assets/gustavo/dog.gif'
+  // PRO MAX / GUSTAVO configurable media slots (image/GIF or video). The
+  // animations, timers, cooldowns and sound files are fixed; only these six
+  // slots and the two volumes come from reactions-data.js. Defaults mirror
+  // ConfigStore's SpecialMediaDefaults so old configs keep the legacy look.
+  const DEFAULT_SPECIAL_MEDIA = {
+    pm: {
+      alarm: { path: 'assets/gem-alarm.gif', mime: 'image/gif' },
+      alert: { path: 'assets/gem-alert.gif', mime: 'image/gif' },
+      art: { path: 'assets/gem-fanart.gif', mime: 'image/gif' }
+    },
+    gus: {
+      vid1: { path: 'assets/gustavo/1.mp4', mime: 'video/mp4' },
+      vid2: { path: 'assets/gustavo/2.mp4', mime: 'video/mp4' },
+      art: { path: 'assets/gustavo/dog.gif', mime: 'image/gif' }
+    }
   };
   const GUSTAVO_ART_FALLBACK = 'https://media1.tenor.com/m/0WPT5B5jWpUAAAAd/fio-merda-dando-a-foda-fora.gif';
+  const SPECIAL_SLOT_KEYS = { pm: ['alarm', 'alert', 'art'], gus: ['vid1', 'vid2', 'art'] };
 
   let rootHost = null;
   let shadow = null;
@@ -27,13 +35,11 @@
   let pauseOpen = false;
   let selectedSec = 60;
   let latestState = null;
-  let gifDataUrls = { alarm: '', alert: '', art: '' };
-  const gustavoBlobUrls = { vid1: '', vid2: '', art: '' };
-  const gustavoDataUrls = { vid1: '', vid2: '', art: '' };
-  const gustavoBlobRequested = {};
-  const gustavoBlobFailed = {};
-  const gustavoDataRequested = {};
-  const gustavoDataFailed = {};
+  // Media elements for the PRO MAX / GUSTAVO slots, rebuilt whenever the layer
+  // becomes active (so the art fly-in animation restarts) and the per-path
+  // blob:/data: source cache shared by both layers.
+  const specialEls = { pm: { alarm: null, alert: null, art: null }, gus: { vid1: null, vid2: null, art: null } };
+  const specialSrc = {};
   let lastReqKey = '';
   let reelCopyTimer = null;
   let reelCopyNotice = '';
@@ -73,9 +79,39 @@
     const n = Number(value);
     return Number.isFinite(n) && n > 0 ? n : 0;
   }
+  function clampNumber(value, min, max, fallback) {
+    if (value === undefined || value === null || value === '') return fallback;
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+  function inferMime(path, fallback) {
+    const p = String(path || '');
+    if (/\.gif$/i.test(p)) return 'image/gif';
+    if (/\.png$/i.test(p)) return 'image/png';
+    if (/\.jpe?g$/i.test(p)) return 'image/jpeg';
+    if (/\.webp$/i.test(p)) return 'image/webp';
+    if (/\.bmp$/i.test(p)) return 'image/bmp';
+    if (/\.webm$/i.test(p)) return 'video/webm';
+    if (/\.mov$/i.test(p)) return 'video/quicktime';
+    if (/\.m4v$/i.test(p)) return 'video/x-m4v';
+    if (/\.mp4$/i.test(p)) return 'video/mp4';
+    return fallback || 'image/png';
+  }
+  function isVideoMedia(path, mime) {
+    return /^video\//i.test(String(mime || '')) || /\.(mp4|webm|mov|m4v)(?:[?#].*)?$/i.test(String(path || ''));
+  }
+  function normalizeSlot(slot, fallback) {
+    const rawPath = typeof slot?.path === 'string' ? slot.path.trim().replace(/\\/g, '/') : '';
+    if (!rawPath) return { path: fallback.path, mime: fallback.mime };
+    return { path: rawPath, mime: String(slot?.mime || '').trim() || inferMime(rawPath, fallback.mime) };
+  }
+
+  // Build REACTION_MEDIA from the new `media` array (any mix/count of images,
+  // GIFs and videos) or migrate legacy single `image`/`video` + `sizePct` /
+  // `videoMuted` at runtime too.
   for (const entry of REACTION_LIST) {
     if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
-    const hasVideo = !!entry.video?.path;
     const hasAudio = !!entry.audio?.path;
     const transparencyPct = normalizeTransparencyPct(entry.transparencyPct);
     // Legacy: durationMs was the max runtime/audio cap and imageFadeMs an early
@@ -85,26 +121,92 @@
     const visualDurationMs = positiveMs(entry.visualDurationMs) || legacyImageFadeMs || legacyDurationMs || DEFAULT_REACTION_MS;
     const audioDurationMs = positiveMs(entry.audioDurationMs) || legacyDurationMs || DEFAULT_REACTION_MS;
     const mp3VolumePct = normalizeMp3VolumePct(entry.mp3VolumePct);
-    // `videoMuted` is the explicit user choice: true = muted video (loops
-    // silently), false = video plays its own sound. Legacy configs without the
-    // field keep the old rule: muted when there is an MP3 (or the old
-    // `muted-video-mp3` type).
-    const videoMuted = entry.videoMuted === true ||
-      (entry.videoMuted == null && (hasAudio || entry.type === 'muted-video-mp3'));
+
+    const rawItems = [];
+    if (Array.isArray(entry.media)) {
+      for (const m of entry.media) {
+        if (m && typeof m.path === 'string' && m.path.trim()) rawItems.push(m);
+      }
+    }
+    if (!rawItems.length) {
+      const legacySize = clampNumber(entry.sizePct, 5, 100, 100);
+      // `videoMuted` was the explicit user choice: true = muted video (loops
+      // silently), false = video plays its own sound. Legacy configs without the
+      // field keep the old rule: muted when there is an MP3.
+      const legacyVideoMuted = entry.videoMuted === true ||
+        (entry.videoMuted == null && (hasAudio || entry.type === 'muted-video-mp3'));
+      if (entry.image?.path) {
+        rawItems.push({ path: entry.image.path, mime: entry.image.mime, wPct: legacySize, hPct: legacySize });
+      }
+      if (entry.video?.path) {
+        rawItems.push({ path: entry.video.path, mime: entry.video.mime, wPct: legacySize, hPct: legacySize, muted: legacyVideoMuted, volumePct: 100 });
+      }
+    }
+    const items = [];
+    for (const m of rawItems) {
+      const path = String(m.path).trim().replace(/\\/g, '/');
+      const mime = String(m.mime || '').trim() || inferMime(path, 'image/png');
+      const isVideo = m.isVideo === true || isVideoMedia(path, mime);
+      const wPct = clampNumber(m.wPct, 5, 100, 100);
+      const hPct = clampNumber(m.hPct, 5, 100, 100);
+      // Box center in % of viewport, clamped so the box stays fully visible.
+      const xPct = clampNumber(m.xPct, wPct / 2, 100 - wPct / 2, 50);
+      const yPct = clampNumber(m.yPct, hPct / 2, 100 - hPct / 2, 50);
+      items.push({
+        path,
+        mime,
+        isVideo,
+        xPct,
+        yPct,
+        wPct,
+        hPct,
+        // Video sound choice: true = muted + loops silently, false = plays once
+        // with its own sound (volumePct). Absent keeps the legacy rule (muted
+        // when paired with an MP3). Image/GIF items never carry sound.
+        muted: isVideo ? (m.muted === true || (m.muted == null && hasAudio)) : false,
+        volumePct: isVideo ? clampNumber(m.volumePct, 0, 100, 100) : 100
+      });
+    }
     REACTION_MEDIA[entry.id] = {
-      kind: hasVideo ? 'video' : 'image',
-      videoPath: hasVideo ? entry.video.path : '',
+      items,
+      hasVideo: items.some((it) => it.isVideo),
       hasAudio,
-      mutedVideo: hasVideo && videoMuted,
       mp3VolumePct,
       mp3Volume: mp3VolumePct / 100,
-      sizePct: Math.min(100, Math.max(5, Number(entry.sizePct) || 100)),
       visualDurationMs,
       audioDurationMs,
       transparencyPct,
       opacity: (100 - transparencyPct) / 100
     };
   }
+  // PRO MAX / GUSTAVO slots: media + fallback (Tenor only for default slots).
+  const SPECIAL_CFG = (() => {
+    const pmRaw = REACTION_CONFIG.proMax || {};
+    const gusRaw = REACTION_CONFIG.gustavo || {};
+    const pm = {};
+    for (const key of SPECIAL_SLOT_KEYS.pm) {
+      const slot = normalizeSlot(pmRaw[key], DEFAULT_SPECIAL_MEDIA.pm[key]);
+      const isDefault = slot.path === DEFAULT_SPECIAL_MEDIA.pm[key].path;
+      pm[key] = {
+        path: slot.path,
+        mime: slot.mime,
+        isVideo: isVideoMedia(slot.path, slot.mime),
+        fallback: isDefault && GIF_FALLBACK[key] ? GIF_FALLBACK[key] : ''
+      };
+    }
+    const gus = {};
+    for (const key of SPECIAL_SLOT_KEYS.gus) {
+      const slot = normalizeSlot(gusRaw[key], DEFAULT_SPECIAL_MEDIA.gus[key]);
+      const isDefault = slot.path === DEFAULT_SPECIAL_MEDIA.gus[key].path;
+      gus[key] = {
+        path: slot.path,
+        mime: slot.mime,
+        isVideo: isVideoMedia(slot.path, slot.mime),
+        fallback: key === 'art' && isDefault ? GUSTAVO_ART_FALLBACK : ''
+      };
+    }
+    return { pm, gus };
+  })();
   // GLOBAL OVERLAY: image shown over any reaction, PRO MAX and GUSTAVO (null = off).
   const OVERLAY_CFG = REACTION_CONFIG.overlay?.image?.path ? {
     sizePct: Math.min(100, Math.max(5, Number(REACTION_CONFIG.overlay.sizePct) || 100)),
@@ -124,12 +226,11 @@
   let reactSafetyTimer = null;
   let reactCleanupTimer = null;
   let currentReaction = '';
-  const reactionImages = {};
-  const reactionImagesRequested = new Set();
-  const reactionVideoUrls = {};
-  const reactionVideosRequested = new Set();
-  const reactionVideoDataUrls = {};
-  const reactionVideosDataRequested = new Set();
+  let escSkipInstalled = false;
+  // Current reaction's rendered media elements: [{ el, reaction, index, item }].
+  let reactVisuals = [];
+  // Per media item (`${reaction}:${index}`) blob:/data: source cache.
+  const reactionSrc = {};
 
   // Pause any reel playing in Instagram tabs when the host/pause is active.
   // After the pause ends the video stays paused; we only stop enforcing it.
@@ -445,9 +546,10 @@
           opacity: 1; visibility: visible;
           transition: opacity .45s ease, visibility 0s linear 0s;
         }
-        .react-media {
-          width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;
-          object-fit: contain; display: none; opacity: 0.4;
+        /* One positioned box per reaction media item (image/GIF/video). */
+        .react-item-media {
+          position: absolute; transform: translate(-50%, -50%);
+          object-fit: contain; display: block;
           background: transparent; border: 0; outline: none;
           transition: opacity .45s ease;
         }
@@ -517,10 +619,10 @@
         <button class="close-btn" id="pmClose">✕ Fechar</button>
         <div class="banner">⚠ PRO MAX — GEM ALARM ⚠</div>
         <div class="gifs">
-          <div class="gif-card"><img id="pmGifAlarm" src="${PLACEHOLDER_GIF}" alt="GEM ALARM"></div>
-          <div class="gif-card"><img id="pmGifAlert" src="${PLACEHOLDER_GIF}" alt="GEM ALERT"></div>
+          <div class="gif-card" id="pmAlarmSlot"></div>
+          <div class="gif-card" id="pmAlertSlot"></div>
         </div>
-        <img id="pmGifArt" class="pm-art" src="${PLACEHOLDER_GIF}" alt="GEM ALARM fanart">
+        <!-- Flying art slot: the media element (img or video, .pm-art) is created here when active. -->
       </div>
 
       <!-- REELS DO GUSTAVO layer (mesmo show do PRO MAX, sem conceder voto) -->
@@ -528,10 +630,10 @@
         <button class="close-btn" id="gustavoClose">✕ Fechar</button>
         <div class="banner">⚠ REELS DO GUSTAVO ⚠</div>
         <div class="gifs">
-          <div class="gif-card"><video id="gustavoVid1" muted loop playsinline preload="auto"></video></div>
-          <div class="gif-card"><video id="gustavoVid2" muted loop playsinline preload="auto"></video></div>
+          <div class="gif-card" id="gusVid1Slot"></div>
+          <div class="gif-card" id="gusVid2Slot"></div>
         </div>
-        <img id="gustavoArt" class="pm-art" src="${PLACEHOLDER_GIF}" alt="">
+        <!-- Flying art slot: the media element (img or video, .pm-art) is created here when active. -->
       </div>
 
       <!-- PAUSA NOS REELS: Image on the right -->
@@ -541,11 +643,8 @@
         <div class="timer" id="psTimer">01:00</div>
       </div>
 
-      <!-- REAÇÕES layer: full-screen centered media at 40% opacity (auto-fades, no manual close) -->
-      <div class="react-layer" id="reactLayer">
-        <img class="react-media" id="reactImg" alt="">
-        <video class="react-media" id="reactVideo" playsinline></video>
-      </div>
+      <!-- REAÇÕES layer: positioned media boxes (image/GIF/video per item, auto-fades) -->
+      <div class="react-layer" id="reactLayer"></div>
 
       <!-- GLOBAL OVERLAY: appears whenever a reaction, PRO MAX or GUSTAVO is showing -->
       <div class="global-overlay" id="globalOverlay">
@@ -602,152 +701,227 @@
     shadow.getElementById('gustavoClose').addEventListener('click', () => sendCmd({ type: 'STOP_GUSTAVO' }));
     shadow.getElementById('psClose').addEventListener('click', () => sendCmd({ type: 'STOP_PAUSE' }));
 
-    // GUSTAVO flip art: if the bundled GIF fails, fall back to the Tenor URL.
-    const gustavoArtImg = shadow.getElementById('gustavoArt');
-    gustavoArtImg.addEventListener('error', () => {
-      if (!gustavoArtImg.dataset.fallbackUsed && GUSTAVO_ART_FALLBACK) {
-        gustavoArtImg.dataset.fallbackUsed = '1';
-        gustavoArtImg.src = GUSTAVO_ART_FALLBACK;
-      }
-    });
-
-    // If the bundled data: URL somehow fails, fall back to Tenor (allowed by Instagram CSP).
-    [['pmGifAlarm', 'alarm'], ['pmGifAlert', 'alert']].forEach(([id, key]) => {
-      const img = shadow.getElementById(id);
-      img.addEventListener('error', () => {
-        if (!img.dataset.fallbackUsed && GIF_FALLBACK[key]) {
-          img.dataset.fallbackUsed = '1';
-          img.src = GIF_FALLBACK[key];
-        }
-      });
-    });
-
     lastReqKey = '';
-    applyGifSources();
     applyGlobalOverlayStyles();
     document.documentElement.appendChild(rootHost);
     loadGlobalOverlayMedia();
     syncGlobalOverlay();
   }
 
-  function applyGifSources() {
-    if (!shadow) return;
-    [['pmGifAlarm', 'alarm'], ['pmGifAlert', 'alert'], ['pmGifArt', 'art']].forEach(([id, key]) => {
-      const img = shadow.getElementById(id);
-      if (!img) return;
-      const src = gifDataUrls[key] || GIF_FALLBACK[key] || '';
-      if (!src || img.dataset.appliedSrc === src) return;
-      img.dataset.appliedSrc = src;
-      img.src = src;
-    });
+  // ---------------------------------------------------------------------------
+  // PRO MAX / GUSTAVO layers: three configurable media slots each (image/GIF or
+  // video) + the alarm/sound volume handled by the offscreen engine. Timers,
+  // cooldowns and the layer animations stay fixed: slot elements are rebuilt
+  // whenever the layer becomes active, so the CSS art fly-in restarts. Sources
+  // load as blob: URLs (normal sites) with a background data: URL fallback
+  // (Instagram CSP); only the default slots fall back to the direct Tenor URLs.
+  // ---------------------------------------------------------------------------
+  function specialLayerId(group) { return group === 'pm' ? 'pm' : 'gustavo'; }
+  function specialMediaId(group, key) {
+    if (group === 'pm') return key === 'alarm' ? 'pmAlarmMedia' : key === 'alert' ? 'pmAlertMedia' : 'pmArtMedia';
+    return key === 'vid1' ? 'gusVid1Media' : key === 'vid2' ? 'gusVid2Media' : 'gusArtMedia';
+  }
+  function specialSlotId(group, key) {
+    if (group === 'pm') return key === 'alarm' ? 'pmAlarmSlot' : 'pmAlertSlot';
+    return key === 'vid1' ? 'gusVid1Slot' : 'gusVid2Slot';
   }
 
-  let gifRequested = false;
-  function loadGifDataUrls() {
-    if (gifRequested) return;
-    gifRequested = true;
-    try {
-      chrome.runtime.sendMessage({ type: 'GET_PROMAX_GIFS' }, (res) => {
-        if (chrome.runtime.lastError || !res) {
-          gifRequested = false;
-          return;
+  function isLayerVisibleNow(group) {
+    if (document.visibilityState !== 'visible') return false;
+    return group === 'pm' ? !!latestState?.proMaxActive : !!latestState?.gustavoActive;
+  }
+
+  function stopSpecialLayer(group) {
+    for (const key of SPECIAL_SLOT_KEYS[group]) {
+      const el = specialEls[group][key];
+      if (!el) continue;
+      specialEls[group][key] = null;
+      try {
+        el.onerror = null;
+        if (el.tagName === 'VIDEO') {
+          el.onended = null;
+          el.pause();
+          el.removeAttribute('src');
+          el.load();
+        } else {
+          el.removeAttribute('src');
         }
-        if (res.alarm) gifDataUrls.alarm = res.alarm;
-        if (res.alert) gifDataUrls.alert = res.alert;
-        if (res.art) gifDataUrls.art = res.art;
-        applyGifSources();
-      });
-    } catch {
-      gifRequested = false;
+        if (el.parentNode) el.parentNode.removeChild(el);
+      } catch {}
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // REELS DO GUSTAVO: same show/cooldown as PRO MAX (own sound from the YouTube
-  // Short MBomkzK4amI), with two muted looping videos instead of the GEM gifs
-  // and the Tenor dog gif as the flipping art. Purely visual: no vote and no
-  // Melhores/archive entry.
-  // ---------------------------------------------------------------------------
-  function stopGustavoVideos() {
-    if (!shadow) return;
-    ['gustavoVid1', 'gustavoVid2'].forEach((id) => {
-      const v = shadow.getElementById(id);
-      if (!v) return;
-      try { v.pause(); v.currentTime = 0; } catch {}
-    });
+  function playSpecialLayer(group) {
+    for (const key of SPECIAL_SLOT_KEYS[group]) {
+      const el = specialEls[group][key];
+      if (!el || el.tagName !== 'VIDEO') continue;
+      try {
+        el.muted = true;
+        const p = el.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {}
+    }
   }
 
-  function playGustavoVideos() {
+  function buildSpecialLayer(group) {
     if (!shadow) return;
-    ['gustavoVid1', 'gustavoVid2'].forEach((id) => {
-      const v = shadow.getElementById(id);
-      if (!v) return;
-      try { v.muted = true; const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch {}
-    });
+    const layer = shadow.getElementById(specialLayerId(group));
+    if (!layer) return;
+    for (const key of SPECIAL_SLOT_KEYS[group]) {
+      const cfg = SPECIAL_CFG[group][key];
+      if (!cfg) continue;
+      // The flying art is a direct child of the layer; the cards go in their box.
+      const parent = key === 'art' ? layer : shadow.getElementById(specialSlotId(group, key));
+      if (!parent) continue;
+      const el = document.createElement(cfg.isVideo ? 'video' : 'img');
+      el.id = specialMediaId(group, key);
+      if (key === 'art') {
+        el.className = 'pm-art';
+        el.alt = group === 'pm' ? 'PRO MAX fanart' : 'GUSTAVO art';
+      } else {
+        el.alt = '';
+      }
+      if (cfg.isVideo) {
+        // Both card videos and a video art play muted in a loop (sound comes
+        // from the offscreen alarm / GUSTAVO audio only).
+        el.muted = true;
+        el.loop = true;
+        el.playsInline = true;
+        el.setAttribute('playsinline', '');
+        el.preload = 'auto';
+      }
+      el.addEventListener('error', () => {
+        if (specialEls[group][key] !== el) return;
+        onSpecialMediaError(group, key, el);
+      });
+      specialEls[group][key] = el;
+      parent.appendChild(el);
+    }
   }
 
-  function loadGustavoBlob(key) {
-    gustavoBlobRequested[key] = true;
+  function showSpecialLayer(group) {
+    stopSpecialLayer(group);
+    buildSpecialLayer(group);
+    applySpecialMedia(group);
+  }
+
+  function getSpecialSrcState(path) {
+    if (!specialSrc[path]) {
+      specialSrc[path] = { blobUrl: '', dataUrl: '', blobRequested: false, blobFailed: false, dataRequested: false, dataFailed: false };
+    }
+    return specialSrc[path];
+  }
+
+  function requestSpecialBlob(group, key, path) {
+    const st = getSpecialSrcState(path);
+    if (st.blobRequested || st.blobFailed) return;
+    st.blobRequested = true;
     try {
-      fetch(chrome.runtime.getURL(GUSTAVO_MEDIA_PATHS[key]))
+      fetch(chrome.runtime.getURL(path))
         .then((r) => {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.blob();
         })
         .then((blob) => {
-          gustavoBlobRequested[key] = false;
-          gustavoBlobUrls[key] = URL.createObjectURL(blob);
-          if (latestState?.gustavoActive && document.visibilityState === 'visible') applyGustavoMedia();
+          st.blobRequested = false;
+          st.blobUrl = URL.createObjectURL(blob);
+          if (isLayerVisibleNow(group)) {
+            applySpecialMedia(group);
+            playSpecialLayer(group);
+          }
         })
         .catch(() => {
-          gustavoBlobRequested[key] = false;
-          gustavoBlobFailed[key] = true;
-          if (latestState?.gustavoActive && document.visibilityState === 'visible') applyGustavoMedia();
+          st.blobRequested = false;
+          st.blobFailed = true;
+          if (isLayerVisibleNow(group)) {
+            applySpecialMedia(group);
+            playSpecialLayer(group);
+          }
         });
     } catch {
-      gustavoBlobRequested[key] = false;
-      gustavoBlobFailed[key] = true;
+      st.blobRequested = false;
+      st.blobFailed = true;
     }
   }
 
-  function loadGustavoDataUrl(key) {
-    gustavoDataRequested[key] = true;
+  function requestSpecialDataUrl(group, key, path) {
+    const st = getSpecialSrcState(path);
+    if (st.dataRequested || st.dataFailed) return;
+    st.dataRequested = true;
     try {
-      chrome.runtime.sendMessage({ type: 'GET_GUSTAVO_MEDIA', key }, (res) => {
-        gustavoDataRequested[key] = false;
-        if (chrome.runtime.lastError || !res?.src) gustavoDataFailed[key] = true;
-        else gustavoDataUrls[key] = res.src;
-        if (latestState?.gustavoActive && document.visibilityState === 'visible') applyGustavoMedia();
+      chrome.runtime.sendMessage({ type: 'GET_SPECIAL_MEDIA', group: group === 'pm' ? 'promax' : 'gustavo', key }, (res) => {
+        st.dataRequested = false;
+        if (chrome.runtime.lastError || !res?.src) st.dataFailed = true;
+        else st.dataUrl = res.src;
+        if (isLayerVisibleNow(group)) {
+          applySpecialMedia(group);
+          playSpecialLayer(group);
+        }
       });
     } catch {
-      gustavoDataRequested[key] = false;
-      gustavoDataFailed[key] = true;
+      st.dataRequested = false;
+      st.dataFailed = true;
     }
   }
 
-  function applyGustavoMedia() {
+  function onSpecialMediaError(group, key, el) {
+    const cfg = SPECIAL_CFG[group][key];
+    if (!cfg) return;
+    if (el.dataset.srcKind === 'blob') {
+      const st = getSpecialSrcState(cfg.path);
+      st.blobFailed = true;
+      if (st.blobUrl) { try { URL.revokeObjectURL(st.blobUrl); } catch {} }
+      st.blobUrl = '';
+    } else if (el.dataset.srcKind === 'data') {
+      const st = getSpecialSrcState(cfg.path);
+      st.dataFailed = true;
+      st.dataUrl = '';
+    } else {
+      return; // the Tenor fallback itself failed: give up quietly
+    }
+    delete el.dataset.appliedSrc;
+    el.dataset.srcKind = '';
+    if (isLayerVisibleNow(group)) {
+      applySpecialMedia(group);
+      playSpecialLayer(group);
+    }
+  }
+
+  function applySpecialMedia(group) {
     if (!shadow) return;
-    const targets = { vid1: 'gustavoVid1', vid2: 'gustavoVid2', art: 'gustavoArt' };
-    for (const key of Object.keys(targets)) {
-      const el = shadow.getElementById(targets[key]);
-      if (!el) continue;
-      const src = gustavoBlobUrls[key] || gustavoDataUrls[key] || '';
-      if (src) {
-        if (el.dataset.appliedSrc === src) continue;
-        el.dataset.appliedSrc = src;
-        if (key === 'art') delete el.dataset.fallbackUsed;
-        el.src = src;
-        if (key !== 'art') {
-          try { el.muted = true; const p = el.play(); if (p && p.catch) p.catch(() => {}); } catch {}
+    for (const key of SPECIAL_SLOT_KEYS[group]) {
+      const cfg = SPECIAL_CFG[group][key];
+      const el = specialEls[group][key];
+      if (!cfg || !el) continue;
+      const st = getSpecialSrcState(cfg.path);
+      if (st.blobUrl || st.dataUrl) {
+        const src = st.blobUrl || st.dataUrl;
+        if (el.dataset.appliedSrc !== src) {
+          el.dataset.appliedSrc = src;
+          el.dataset.srcKind = st.blobUrl ? 'blob' : 'data';
+          delete el.dataset.fallbackUsed;
+          el.src = src;
+          if (cfg.isVideo) {
+            try {
+              el.muted = true;
+              el.loop = true;
+              el.currentTime = 0;
+              const p = el.play();
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch {}
+          }
         }
-      } else if (!gustavoBlobFailed[key] && !gustavoBlobRequested[key]) {
-        loadGustavoBlob(key);
-      } else if (!gustavoDataFailed[key] && !gustavoDataRequested[key]) {
-        loadGustavoDataUrl(key);
-      } else if (key === 'art' && el.dataset.appliedSrc !== GUSTAVO_ART_FALLBACK) {
-        el.dataset.appliedSrc = GUSTAVO_ART_FALLBACK;
-        delete el.dataset.fallbackUsed;
-        el.src = GUSTAVO_ART_FALLBACK;
+      } else if (!st.blobFailed) {
+        // Blob first (even while another slot's fetch completes); the data-URL
+        // fallback is only requested once the blob fetch actually failed.
+        if (!st.blobRequested) requestSpecialBlob(group, key, cfg.path);
+      } else if (!st.dataFailed) {
+        if (!st.dataRequested) requestSpecialDataUrl(group, key, cfg.path);
+      } else if (cfg.fallback && !cfg.isVideo && el.dataset.srcKind !== 'fallback') {
+        // Bundled media failed everywhere: default slots fall back to Tenor.
+        el.dataset.srcKind = 'fallback';
+        el.dataset.appliedSrc = cfg.fallback;
+        el.src = cfg.fallback;
       }
     }
   }
@@ -821,151 +995,163 @@
   }
 
   // ---------------------------------------------------------------------------
-  // REAÇÕES: centered media with per-reaction transparency (default 60% =>
-  // 40% opacity). The image/GIF/video (and the global overlay) stays on screen
-  // screen for `visualDurationMs`; the MP3 plays in the offscreen audio engine
-  // capped at `audioDurationMs` (with `mp3VolumePct` volume) and may continue
-  // after the visual fades. The reaction ends when both are done. A muted video
-  // (`videoMuted: true`) loops silently; a video with sound (`videoMuted: false`)
-  // plays once with its own sound and hides when it ends or at the end of the
-  // visual duration. Always auto-fade, no manual close.
+  // REAÇÕES: any mix/count of images/GIFs/videos, each in its own positioned
+  // box (left/top = box center, width/height = box size, all in % of viewport).
+  // `visualDurationMs` = how long the media (and the global overlay) stays on
+  // screen; the optional MP3 plays in the offscreen audio engine for
+  // `audioDurationMs` with `mp3VolumePct` volume and may continue after the
+  // visual fades. A muted video (`muted: true`) loops silently; a video with
+  // sound (`muted: false`) plays once with its own volume and ends the visual
+  // when it ends (or at the visual duration). Always auto-fade, no manual close.
   // ---------------------------------------------------------------------------
-  function getReactEls() {
-    return {
-      layer: shadow?.getElementById('reactLayer'),
-      img: shadow?.getElementById('reactImg'),
-      video: shadow?.getElementById('reactVideo')
-    };
-  }
+  function reactionSrcKey(reaction, index) { return `${reaction}:${index}`; }
 
-  function stopReactionVideo() {
-    const { video } = getReactEls();
-    if (!video) return;
-    try {
-      video.onended = null;
-      video.onerror = null;
-      video.pause();
-      video.loop = false;
-      video.removeAttribute('src');
-      video.load();
-    } catch {}
-  }
-
-  // Pause the visual video (and cut any native sound) while keeping the frame
-  // for the CSS fade; cleanupReactionMedia() removes the source after the fade.
-  function pauseReactionVideo() {
-    const { video } = getReactEls();
-    if (!video) return;
-    try {
-      video.onended = null;
-      video.onerror = null;
-      video.pause();
-      video.muted = true;
-    } catch {}
-  }
-
-  function applyReactionSize(spec) {
-    const { img, video } = getReactEls();
-    const pct = Math.min(100, Math.max(5, Number(spec?.sizePct) || 100));
-    const w = `${pct}vw`;
-    const h = `${pct}vh`;
-    for (const el of [img, video]) {
-      if (!el) continue;
-      el.style.width = w;
-      el.style.height = h;
-      el.style.maxWidth = w;
-      el.style.maxHeight = h;
+  function getReactionSrcState(reaction, index) {
+    const k = reactionSrcKey(reaction, index);
+    if (!reactionSrc[k]) {
+      reactionSrc[k] = { blobUrl: '', dataUrl: '', blobRequested: false, blobFailed: false, dataRequested: false, dataFailed: false };
     }
+    return reactionSrc[k];
   }
 
-  function applyReactionOpacity(spec) {
-    const { img, video } = getReactEls();
-    const value = String(spec?.opacity ?? 0.4);
-    for (const el of [img, video]) {
-      if (!el) continue;
-      el.style.opacity = value;
-    }
-  }
-
-  function loadReactionImage(reaction) {
-    if (reactionImages[reaction] || reactionImagesRequested.has(reaction)) return;
-    reactionImagesRequested.add(reaction);
-    try {
-      chrome.runtime.sendMessage({ type: 'GET_REACTION_MEDIA', reaction }, (res) => {
-        if (chrome.runtime.lastError || !res?.image) {
-          reactionImagesRequested.delete(reaction);
-          return;
+  function stopReactionVisuals() {
+    const list = reactVisuals;
+    reactVisuals = [];
+    for (const v of list) {
+      const el = v.el;
+      try {
+        if (v.item.isVideo) {
+          el.onended = null;
+          el.onerror = null;
+          el.pause();
+          el.loop = false;
+          el.removeAttribute('src');
+          el.load();
+        } else {
+          el.onerror = null;
+          el.removeAttribute('src');
         }
-        reactionImages[reaction] = res.image;
-        const { img } = getReactEls();
-        if (img && currentReaction === reaction && reactActive && reactVisualActive) {
-          img.src = res.image;
-        }
-      });
-    } catch {
-      reactionImagesRequested.delete(reaction);
+        if (el.parentNode) el.parentNode.removeChild(el);
+      } catch {}
     }
   }
 
-  function requestReactionVideoDataUrl(reaction, applyIfStillWanted) {
-    if (reactionVideoDataUrls[reaction]) {
-      applyIfStillWanted(reactionVideoDataUrls[reaction]);
-      return;
+  // Pause every video (and cut its native sound) while keeping the frame for
+  // the CSS fade; the elements are detached after the fade / on the next show.
+  function pauseReactionVisuals() {
+    for (const v of reactVisuals) {
+      if (!v.item.isVideo) continue;
+      try {
+        v.el.onended = null;
+        v.el.onerror = null;
+        v.el.pause();
+        v.el.muted = true;
+      } catch {}
     }
-    if (reactionVideosDataRequested.has(reaction)) return;
-    reactionVideosDataRequested.add(reaction);
+  }
+
+  function findReactionVisual(reaction, index) {
+    for (const v of reactVisuals) {
+      if (v.reaction === reaction && v.index === index) return v;
+    }
+    return null;
+  }
+
+  function requestReactionMediaData(reaction, index, st) {
+    if (st.dataRequested || st.dataFailed) return;
+    st.dataRequested = true;
     try {
-      chrome.runtime.sendMessage({ type: 'GET_REACTION_VIDEO', reaction }, (res) => {
-        if (chrome.runtime.lastError || !res?.video) {
-          reactionVideosDataRequested.delete(reaction);
+      chrome.runtime.sendMessage({ type: 'GET_REACTION_MEDIA', reaction, index }, (res) => {
+        st.dataRequested = false;
+        if (chrome.runtime.lastError || !res?.src) {
+          st.dataFailed = true;
           if (currentReaction === reaction && reactActive && reactVisualActive) endReaction();
           return;
         }
-        reactionVideoDataUrls[reaction] = res.video;
-        applyIfStillWanted(res.video);
+        st.dataUrl = res.src;
+        applyReactionItemSrc(reaction, index, 'data');
       });
     } catch {
-      reactionVideosDataRequested.delete(reaction);
+      st.dataRequested = false;
+      st.dataFailed = true;
+      if (currentReaction === reaction && reactActive && reactVisualActive) endReaction();
     }
   }
 
-  function applyReactionVideoSrc(src, kind, reaction, muted, loop) {
-    const { video } = getReactEls();
-    if (!video) return;
-    video.onended = () => {
-      if (!loop && currentReaction === reaction && reactActive && reactVisualActive) finishReactionVisual();
-    };
-    video.onerror = () => {
-      if (kind === 'blob' && !reactionVideosDataRequested.has(reaction)) {
-        requestReactionVideoDataUrl(reaction, (dataUrl) => {
-          if (currentReaction === reaction && reactActive && reactVisualActive) {
-            const spec = REACTION_MEDIA[reaction];
-            const m = !!spec?.mutedVideo;
-            applyReactionVideoSrc(dataUrl, 'data', reaction, m, m);
-          }
-        });
-        return;
+  // Each media item loads as a blob: URL first (fetch of the bundled asset, as
+  // the old video path did), falling back to a background data: URL when the
+  // page CSP blocks that fetch (Instagram). Cached per reaction + index.
+  function loadReactionItem(reaction, index, item) {
+    const st = getReactionSrcState(reaction, index);
+    if (st.blobUrl) {
+      applyReactionItemSrc(reaction, index, 'blob');
+      return;
+    }
+    if (st.dataUrl) {
+      applyReactionItemSrc(reaction, index, 'data');
+      return;
+    }
+    if (!st.blobFailed) {
+      if (st.blobRequested) return;
+      st.blobRequested = true;
+      try {
+        fetch(chrome.runtime.getURL(item.path))
+          .then((r) => {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.blob();
+          })
+          .then((blob) => {
+            st.blobRequested = false;
+            st.blobUrl = URL.createObjectURL(blob);
+            applyReactionItemSrc(reaction, index, 'blob');
+          })
+          .catch(() => {
+            st.blobRequested = false;
+            st.blobFailed = true;
+            requestReactionMediaData(reaction, index, st);
+          });
+      } catch {
+        st.blobRequested = false;
+        st.blobFailed = true;
+        requestReactionMediaData(reaction, index, st);
       }
-      if (currentReaction === reaction && reactActive && reactVisualActive) endReaction();
-    };
+      return;
+    }
+    requestReactionMediaData(reaction, index, st);
+  }
+
+  function applyReactionItemSrc(reaction, index, kind) {
+    if (document.visibilityState !== 'visible') return;
+    const v = findReactionVisual(reaction, index);
+    if (!v || currentReaction !== reaction || !reactActive || !reactVisualActive) return;
+    const st = getReactionSrcState(reaction, index);
+    const src = kind === 'blob' ? st.blobUrl : st.dataUrl;
+    if (!src) return;
+    const el = v.el;
+    el.dataset.srcKind = kind;
+    if (!v.item.isVideo) {
+      if (el.getAttribute('src') !== src) el.src = src;
+      return;
+    }
     try {
-      video.loop = !!loop;
-      video.muted = !!muted;
-      video.src = src;
-      video.currentTime = 0;
-      const p = video.play();
+      el.loop = !!v.item.muted;
+      el.muted = !!v.item.muted;
+      el.volume = Math.max(0, Math.min(1, v.item.volumePct / 100));
+      el.src = src;
+      el.currentTime = 0;
+      const p = el.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {
           if (currentReaction !== reaction || !reactActive || !reactVisualActive) return;
           // Viewers can trigger while the host is idle; if autoplay with sound is
           // blocked, fall back to muted so the video still appears.
-          if (muted) {
+          if (v.item.muted) {
             endReaction();
             return;
           }
           try {
-            video.muted = true;
-            video.play().catch(() => {
+            el.muted = true;
+            el.play().catch(() => {
               if (currentReaction === reaction && reactActive && reactVisualActive) endReaction();
             });
           } catch {
@@ -978,68 +1164,24 @@
     }
   }
 
-  function playReactionVideo(reaction) {
-    const spec = REACTION_MEDIA[reaction];
-    const { video } = getReactEls();
-    if (!video || !spec?.videoPath) return;
-    // Muted video (`mutedVideo`): video is muted + loops while the optional
-    // offscreen MP3 plays. Otherwise the video plays once with its own sound.
-    const muted = !!spec.mutedVideo;
-    const loop = !!spec.mutedVideo;
-    const readyCheck = () => currentReaction === reaction && reactActive && reactVisualActive;
-    if (reactionVideoUrls[reaction]) {
-      applyReactionVideoSrc(reactionVideoUrls[reaction], 'blob', reaction, muted, loop);
+  function onReactionItemError(reaction, index, el) {
+    const v = findReactionVisual(reaction, index);
+    if (!v || v.el !== el || currentReaction !== reaction || !reactActive || !reactVisualActive) return;
+    const st = getReactionSrcState(reaction, index);
+    if (el.dataset.srcKind === 'blob' && !st.dataUrl && !st.dataRequested) {
+      if (st.blobUrl) { try { URL.revokeObjectURL(st.blobUrl); } catch {} }
+      st.blobUrl = '';
+      st.blobFailed = true;
+      delete el.dataset.srcKind;
+      requestReactionMediaData(reaction, index, st);
       return;
     }
-    if (reactionVideoDataUrls[reaction]) {
-      applyReactionVideoSrc(reactionVideoDataUrls[reaction], 'data', reaction, muted, loop);
-      return;
-    }
-    if (reactionVideosRequested.has(reaction)) return;
-    reactionVideosRequested.add(reaction);
-    try {
-      fetch(chrome.runtime.getURL(spec.videoPath))
-        .then((r) => {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.blob();
-        })
-        .then((blob) => {
-          reactionVideoUrls[reaction] = URL.createObjectURL(blob);
-          if (readyCheck()) applyReactionVideoSrc(reactionVideoUrls[reaction], 'blob', reaction, muted, loop);
-        })
-        .catch(() => {
-          reactionVideosRequested.delete(reaction);
-          if (readyCheck()) {
-            requestReactionVideoDataUrl(reaction, (dataUrl) => {
-              if (readyCheck()) applyReactionVideoSrc(dataUrl, 'data', reaction, muted, loop);
-            });
-          }
-        });
-    } catch {
-      reactionVideosRequested.delete(reaction);
-      requestReactionVideoDataUrl(reaction, (dataUrl) => {
-        if (readyCheck()) applyReactionVideoSrc(dataUrl, 'data', reaction, muted, loop);
-      });
-    }
-  }
-
-  function cleanupReactionMedia() {
-    stopReactionVideo();
-    const { img, video } = getReactEls();
-    if (img) {
-      img.style.display = 'none';
-      img.style.opacity = '';
-      try { img.removeAttribute('src'); } catch {}
-    }
-    if (video) {
-      video.style.display = 'none';
-      video.style.opacity = '';
-    }
+    endReaction();
   }
 
   function showReaction(reaction, seq) {
     const spec = REACTION_MEDIA[reaction];
-    if (!spec) return;
+    if (!spec || !spec.items.length) return;
     if (document.visibilityState !== 'visible') return;
     ensureShadow();
     if (!shadow) return;
@@ -1058,31 +1200,52 @@
     if (reactPanel) reactPanel.classList.remove('open');
 
     const layer = shadow.getElementById('reactLayer');
-    const img = shadow.getElementById('reactImg');
-    const video = shadow.getElementById('reactVideo');
-    if (!layer || !img || !video) return;
+    if (!layer) return;
 
-    stopReactionVideo();
-    try { img.onerror = null; img.removeAttribute('src'); } catch {}
-    img.style.display = 'none';
-    video.style.display = 'none';
-    applyReactionSize(spec);
-    applyReactionOpacity(spec);
+    stopReactionVisuals();
+    layer.classList.remove('on');
+
+    // One positioned element per media item, in config order (last = on top).
+    spec.items.forEach((item, index) => {
+      const el = document.createElement(item.isVideo ? 'video' : 'img');
+      el.className = 'react-item-media';
+      el.dataset.index = String(index);
+      el.style.left = item.xPct + '%';
+      el.style.top = item.yPct + '%';
+      const w = item.wPct + 'vw';
+      const h = item.hPct + 'vh';
+      el.style.width = w;
+      el.style.height = h;
+      el.style.maxWidth = w;
+      el.style.maxHeight = h;
+      el.style.opacity = String(spec.opacity);
+      if (item.isVideo) {
+        el.playsInline = true;
+        el.setAttribute('playsinline', '');
+        el.preload = 'auto';
+        el.loop = !!item.muted;
+        el.muted = !!item.muted;
+        el.volume = Math.max(0, Math.min(1, item.volumePct / 100));
+        // Video with its own sound: when it ends the whole visual ends (same as
+        // the old single-video rule). Muted videos loop until the visual timer.
+        el.onended = () => {
+          if (!item.muted && currentReaction === reaction && reactActive && reactVisualActive) finishReactionVisual();
+        };
+      } else {
+        el.alt = '';
+        el.draggable = false;
+      }
+      el.onerror = () => onReactionItemError(reaction, index, el);
+      reactVisuals.push({ el, reaction, index, item });
+      layer.appendChild(el);
+    });
+    layer.classList.add('on');
+
+    spec.items.forEach((item, index) => loadReactionItem(reaction, index, item));
 
     const visualMs = spec.visualDurationMs > 0 ? spec.visualDurationMs : DEFAULT_REACTION_MS;
     const audioMs = spec.audioDurationMs > 0 ? spec.audioDurationMs : DEFAULT_REACTION_MS;
-    if (spec.kind === 'image') {
-      loadReactionImage(reaction);
-      img.onerror = () => { if (reactSeq === seq && reactActive && reactVisualActive) endReaction(); };
-      if (reactionImages[reaction]) img.src = reactionImages[reaction];
-      img.style.display = 'block';
-      layer.classList.add('on');
-    } else {
-      video.style.display = 'block';
-      layer.classList.add('on');
-      playReactionVideo(reaction);
-    }
-    // Visual duration: the image/GIF/video fades out (and the global overlay
+    // Visual duration: every image/GIF/video fades out (and the global overlay
     // follows it) even if the MP3 keeps playing afterwards.
     reactVisualTimer = setTimeout(() => {
       reactVisualTimer = null;
@@ -1101,7 +1264,7 @@
     syncGlobalOverlay();
   }
 
-  // Fades out the image/GIF/video + global overlay. If an MP3 is still pending
+  // Fades out every media box + the global overlay. If an MP3 is still pending
   // the audio keeps playing in the offscreen engine until its own duration ends.
   function finishReactionVisual() {
     if (!reactActive || !reactVisualActive) return;
@@ -1109,7 +1272,7 @@
     clearTimeout(reactVisualTimer); reactVisualTimer = null;
     const layer = shadow?.getElementById('reactLayer');
     if (layer) layer.classList.remove('on');
-    pauseReactionVideo();
+    pauseReactionVisuals();
     syncGlobalOverlay();
     if (!reactAudioPending) {
       endReaction();
@@ -1120,7 +1283,7 @@
     reactCleanupTimer = setTimeout(() => {
       reactCleanupTimer = null;
       if (reactSeq !== seq || !reactActive || reactVisualActive) return;
-      cleanupReactionMedia();
+      stopReactionVisuals();
       syncGlobalOverlay();
     }, 520);
   }
@@ -1148,6 +1311,8 @@
     // Cut whichever mp3 is still playing for THIS reaction in the offscreen engine
     // (seq-scoped so a newer reaction's audio is never stopped by an old fade).
     try { chrome.runtime.sendMessage({ type: 'STOP_REACTION_AUDIO', seq: reactSeq }).catch(() => {}); } catch {}
+    // Cut any native video sound right away; keep the frame for the CSS fade.
+    pauseReactionVisuals();
     syncGlobalOverlay();
     reactCleanupTimer = setTimeout(() => {
       reactCleanupTimer = null;
@@ -1156,7 +1321,7 @@
       reactVisualActive = false;
       reactAudioPending = false;
       currentReaction = '';
-      cleanupReactionMedia();
+      stopReactionVisuals();
       syncGlobalOverlay();
       refreshState();
     }, 520);
@@ -1210,10 +1375,15 @@
     if (!showPm && !showGustavo && !showPs && !showDock) {
       if (rootHost && !reactActive) rootHost.style.display = 'none';
       if (shadow) {
+        const pmLayer = shadow.getElementById('pm');
+        if (pmLayer?.classList.contains('active')) {
+          pmLayer.classList.remove('active');
+          stopSpecialLayer('pm');
+        }
         const gustavoLayer = shadow.getElementById('gustavo');
         if (gustavoLayer?.classList.contains('active')) {
           gustavoLayer.classList.remove('active');
-          stopGustavoVideos();
+          stopSpecialLayer('gus');
         }
         if (reactActive) {
           // Keep the reaction on screen while the rest of the overlay goes idle.
@@ -1232,10 +1402,6 @@
 
     ensureShadow();
     rootHost.style.display = 'block';
-    if (showPm) {
-      loadGifDataUrls();
-      applyGifSources();
-    }
 
     // Dock updates
     const dock = shadow.getElementById('dock');
@@ -1269,17 +1435,25 @@
       reelBtn.style.display = 'none';
     }
 
-    // Fullscreen layers
-    shadow.getElementById('pm').classList.toggle('active', showPm);
+    // Fullscreen layers. Slot media elements are rebuilt when the layer turns
+    // on so the art fly-in animation restarts for every trigger.
+    const pmLayer = shadow.getElementById('pm');
+    const wasPm = pmLayer.classList.contains('active');
+    pmLayer.classList.toggle('active', showPm);
+    if (showPm) {
+      if (!wasPm) showSpecialLayer('pm');
+      playSpecialLayer('pm');
+    } else if (wasPm) {
+      stopSpecialLayer('pm');
+    }
     const gustavoLayer = shadow.getElementById('gustavo');
     const wasGustavo = gustavoLayer.classList.contains('active');
     gustavoLayer.classList.toggle('active', showGustavo);
     if (showGustavo) {
-      applyGustavoMedia();
-      if (!wasGustavo) stopGustavoVideos();
-      playGustavoVideos();
+      if (!wasGustavo) showSpecialLayer('gus');
+      playSpecialLayer('gus');
     } else if (wasGustavo) {
-      stopGustavoVideos();
+      stopSpecialLayer('gus');
     }
     shadow.getElementById('ps').classList.toggle('active', showPs);
 
@@ -1321,10 +1495,55 @@
   }
 
   chrome.runtime.sendMessage({ type: 'GET_HOST_STATE' }, (st) => applyState(st));
-  loadGifDataUrls();
   loadGlobalOverlayMedia();
   // Safety net: keeps the host dock / PRO MAX layer in sync even if a broadcast is missed.
   setInterval(() => {
     if (document.visibilityState === 'visible') refreshState();
   }, 2000);
+  // ESC (or CTRL pressed entirely on its own) on the host keyboard: skip/fade
+  // the current reaction and stop Gustavo and PRO MAX immediately. Ctrl+C and
+  // any other combo must never trigger the skip.
+  if (!escSkipInstalled) {
+    escSkipInstalled = true;
+    let ctrlDown = false;
+    let ctrlAlone = false;
+    function isEditableTarget(t) {
+      return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable));
+    }
+    function skipFromKeyboard() {
+      if (reactActive) endReaction();
+      chrome.runtime.sendMessage({ type: 'HOST_CMD', payload: { type: 'STOP_GUSTAVO' } }).catch(() => {});
+      chrome.runtime.sendMessage({ type: 'HOST_CMD', payload: { type: 'STOP_PRO_MAX' } }).catch(() => {});
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Control') {
+        // Start tracking a standalone Control press (only when no other
+        // modifier is already held and it is not an auto-repeat).
+        if (!e.repeat) {
+          ctrlDown = true;
+          ctrlAlone = !e.altKey && !e.metaKey && !e.shiftKey;
+        }
+        return;
+      }
+      // Any other key while CTRL is held turns it into a combination (Ctrl+C,
+      // Ctrl+V, Ctrl+Shift+...): never a skip, though ESC still works.
+      if (ctrlDown) ctrlAlone = false;
+      if (e.key !== 'Escape') return;
+      if (isEditableTarget(e.target)) return;
+      skipFromKeyboard();
+    });
+    document.addEventListener('keyup', function (e) {
+      if (e.key !== 'Control') return;
+      var alone = ctrlDown && ctrlAlone && !e.altKey && !e.metaKey && !e.shiftKey;
+      ctrlDown = false;
+      ctrlAlone = false;
+      if (!alone) return;
+      if (isEditableTarget(e.target)) return;
+      skipFromKeyboard();
+    });
+    window.addEventListener('blur', function () {
+      ctrlDown = false;
+      ctrlAlone = false;
+    });
+  }
 })();

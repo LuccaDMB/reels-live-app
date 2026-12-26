@@ -2,20 +2,56 @@
 globalThis.REELS_REACTIONS_CONFIG = {
   "version": 1,
   "overlay": null,
+  "proMax": {
+    "alarm": {
+      "path": "assets/gem-alarm.gif",
+      "mime": "image/gif"
+    },
+    "alert": {
+      "path": "assets/gem-alert.gif",
+      "mime": "image/gif"
+    },
+    "art": {
+      "path": "assets/gem-fanart.gif",
+      "mime": "image/gif"
+    },
+    "volumePct": 100
+  },
+  "gustavo": {
+    "vid1": {
+      "path": "assets/gustavo/1.mp4",
+      "mime": "video/mp4"
+    },
+    "vid2": {
+      "path": "assets/gustavo/2.mp4",
+      "mime": "video/mp4"
+    },
+    "art": {
+      "path": "assets/gustavo/dog.gif",
+      "mime": "image/gif"
+    },
+    "volumePct": 100
+  },
   "reactions": [
     {
       "id": "feliz-natal",
       "label": "feliz natal",
-      "sizePct": 100,
       "visualDurationMs": 4100,
       "audioDurationMs": 4100,
       "transparencyPct": 25,
-      "videoMuted": false,
       "mp3VolumePct": 44,
-      "video": {
-        "path": "assets/reactions/feliz-natal-video.mp4",
-        "mime": "video/mp4"
-      },
+      "media": [
+        {
+          "path": "assets/reactions/feliz-natal-video.mp4",
+          "mime": "video/mp4",
+          "xPct": 50,
+          "yPct": 50,
+          "wPct": 100,
+          "hPct": 100,
+          "muted": false,
+          "volumePct": 100
+        }
+      ],
       "audio": {
         "path": "assets/reactions/feliz-natal-audio.mp3",
         "mime": "audio/mpeg"
@@ -24,29 +60,40 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "don-t-you-feel-jolly",
       "label": "don't you feel jolly?",
-      "sizePct": 75,
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
-      "videoMuted": false,
       "mp3VolumePct": 100,
-      "video": {
-        "path": "assets/reactions/don-t-you-feel-jolly-video.mp4",
-        "mime": "video/mp4"
-      }
+      "media": [
+        {
+          "path": "assets/reactions/don-t-you-feel-jolly-video.mp4",
+          "mime": "video/mp4",
+          "xPct": 50,
+          "yPct": 50,
+          "wPct": 75,
+          "hPct": 75,
+          "muted": false,
+          "volumePct": 100
+        }
+      ]
     },
     {
       "id": "arthur",
       "label": "arthur esvael",
-      "sizePct": 100,
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
       "mp3VolumePct": 100,
-      "image": {
-        "path": "assets/reactions/arthur-esvael.jpg",
-        "mime": "image/jpeg"
-      },
+      "media": [
+        {
+          "path": "assets/reactions/arthur-esvael.jpg",
+          "mime": "image/jpeg",
+          "xPct": 50,
+          "yPct": 50,
+          "wPct": 100,
+          "hPct": 100
+        }
+      ],
       "audio": {
         "path": "assets/reactions/arthur-esvael.mp3",
         "mime": "audio/mpeg"
@@ -55,29 +102,40 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "showdebola",
       "label": "show de bola",
-      "sizePct": 100,
       "visualDurationMs": 2000,
       "audioDurationMs": 2000,
       "transparencyPct": 60,
-      "videoMuted": false,
       "mp3VolumePct": 100,
-      "video": {
-        "path": "assets/reactions/show-de-bola.mp4",
-        "mime": "video/mp4"
-      }
+      "media": [
+        {
+          "path": "assets/reactions/show-de-bola.mp4",
+          "mime": "video/mp4",
+          "xPct": 50,
+          "yPct": 50,
+          "wPct": 100,
+          "hPct": 100,
+          "muted": false,
+          "volumePct": 100
+        }
+      ]
     },
     {
       "id": "ficacaladinha",
       "label": "fica caladinha",
-      "sizePct": 100,
       "visualDurationMs": 2000,
       "audioDurationMs": 2000,
       "transparencyPct": 60,
       "mp3VolumePct": 100,
-      "image": {
-        "path": "assets/reactions/fica-caladinha.jpg",
-        "mime": "image/jpeg"
-      },
+      "media": [
+        {
+          "path": "assets/reactions/fica-caladinha.jpg",
+          "mime": "image/jpeg",
+          "xPct": 50,
+          "yPct": 50,
+          "wPct": 100,
+          "hPct": 100
+        }
+      ],
       "audio": {
         "path": "assets/reactions/fica-caladinha.mp3",
         "mime": "audio/mpeg"
@@ -86,15 +144,20 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "jadealert",
       "label": "jade alert",
-      "sizePct": 100,
       "visualDurationMs": 4000,
       "audioDurationMs": 8000,
       "transparencyPct": 60,
       "mp3VolumePct": 100,
-      "image": {
-        "path": "assets/reactions/jade-alert.gif",
-        "mime": "image/gif"
-      },
+      "media": [
+        {
+          "path": "assets/reactions/jade-alert.gif",
+          "mime": "image/gif",
+          "xPct": 50,
+          "yPct": 50,
+          "wPct": 100,
+          "hPct": 100
+        }
+      ],
       "audio": {
         "path": "assets/reactions/jade-alert.mp3",
         "mime": "audio/mpeg"
@@ -103,29 +166,40 @@ globalThis.REELS_REACTIONS_CONFIG = {
     {
       "id": "anoes",
       "label": "os anões estão com alzheimer",
-      "sizePct": 100,
       "visualDurationMs": 6000,
       "audioDurationMs": 6000,
       "transparencyPct": 60,
-      "videoMuted": false,
       "mp3VolumePct": 100,
-      "video": {
-        "path": "assets/reactions/os-anoes-estao-com-alzheimer.mp4",
-        "mime": "video/mp4"
-      }
+      "media": [
+        {
+          "path": "assets/reactions/os-anoes-estao-com-alzheimer.mp4",
+          "mime": "video/mp4",
+          "xPct": 50,
+          "yPct": 50,
+          "wPct": 100,
+          "hPct": 100,
+          "muted": false,
+          "volumePct": 100
+        }
+      ]
     },
     {
       "id": "tuesarna",
       "label": "tu é sarna",
-      "sizePct": 100,
       "visualDurationMs": 5000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
       "mp3VolumePct": 100,
-      "image": {
-        "path": "assets/reactions/tu-e-sarna.jpg",
-        "mime": "image/jpeg"
-      },
+      "media": [
+        {
+          "path": "assets/reactions/tu-e-sarna.jpg",
+          "mime": "image/jpeg",
+          "xPct": 50,
+          "yPct": 50,
+          "wPct": 100,
+          "hPct": 100
+        }
+      ],
       "audio": {
         "path": "assets/reactions/tu-e-sarna.mp3",
         "mime": "audio/mpeg"

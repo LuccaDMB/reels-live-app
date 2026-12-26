@@ -1,20 +1,45 @@
 importScripts('reactions-data.js');
 
 const OFFSCREEN_URL = chrome.runtime.getURL('offscreen.html');
-const GIF_ASSETS = {
-  alarm: 'assets/gem-alarm.gif',
-  alert: 'assets/gem-alert.gif',
-  art: 'assets/gem-fanart.gif'
+const DEFAULT_PROMAX_ASSETS = {
+  alarm: { path: 'assets/gem-alarm.gif', mime: 'image/gif' },
+  alert: { path: 'assets/gem-alert.gif', mime: 'image/gif' },
+  art: { path: 'assets/gem-fanart.gif', mime: 'image/gif' }
 };
 
 // REELS DO GUSTAVO: same fullscreen show/cooldown as PRO MAX (own sound from
-// the YouTube Short MBomkzK4amI), with two muted videos + the Tenor dog gif as
-// the flip art, and it never grants a vote.
-const GUSTAVO_ASSETS = {
+// the YouTube Short MBomkzK4amI), with two muted media slots + the flip art.
+// Purely visual: no vote, no Melhores/archive entry.
+const DEFAULT_GUSTAVO_ASSETS = {
   vid1: { path: 'assets/gustavo/1.mp4', mime: 'video/mp4' },
   vid2: { path: 'assets/gustavo/2.mp4', mime: 'video/mp4' },
   art: { path: 'assets/gustavo/dog.gif', mime: 'image/gif' }
 };
+
+function inferMime(path, fallback) {
+  const p = String(path || '');
+  if (/\.gif$/i.test(p)) return 'image/gif';
+  if (/\.png$/i.test(p)) return 'image/png';
+  if (/\.jpe?g$/i.test(p)) return 'image/jpeg';
+  if (/\.webp$/i.test(p)) return 'image/webp';
+  if (/\.bmp$/i.test(p)) return 'image/bmp';
+  if (/\.webm$/i.test(p)) return 'video/webm';
+  if (/\.mov$/i.test(p)) return 'video/quicktime';
+  if (/\.m4v$/i.test(p)) return 'video/x-m4v';
+  if (/\.mp4$/i.test(p)) return 'video/mp4';
+  return fallback || 'application/octet-stream';
+}
+
+function isVideoMedia(path, mime) {
+  return /^video\//i.test(String(mime || '')) || /\.(mp4|webm|mov|m4v)(?:[?#].*)?$/i.test(String(path || ''));
+}
+
+function normalizeSlot(slot, fallback) {
+  const rawPath = typeof slot?.path === 'string' ? slot.path.trim().replace(/\\/g, '/') : '';
+  if (!rawPath) return { path: fallback.path, mime: fallback.mime };
+  const mime = String(slot?.mime || '').trim() || inferMime(rawPath, fallback.mime);
+  return { path: rawPath, mime };
+}
 
 // Reactions: triggered by the host or any spectator, displayed ONLY on the host
 // screen (the host extension overlay). Data comes from reactions-data.js, which
@@ -24,6 +49,17 @@ const GUSTAVO_ASSETS = {
 // `durationMs` fallback). The image/video duration is handled separately by
 // host-overlay.js, so the audio may keep playing after the visual fades.
 const REACTION_CONFIG = globalThis.REELS_REACTIONS_CONFIG || { version: 1, overlay: null, reactions: [] };
+const PRO_MAX_ASSETS = {
+  alarm: normalizeSlot(REACTION_CONFIG.proMax?.alarm, DEFAULT_PROMAX_ASSETS.alarm),
+  alert: normalizeSlot(REACTION_CONFIG.proMax?.alert, DEFAULT_PROMAX_ASSETS.alert),
+  art: normalizeSlot(REACTION_CONFIG.proMax?.art, DEFAULT_PROMAX_ASSETS.art)
+};
+const GUSTAVO_ASSETS = {
+  vid1: normalizeSlot(REACTION_CONFIG.gustavo?.vid1, DEFAULT_GUSTAVO_ASSETS.vid1),
+  vid2: normalizeSlot(REACTION_CONFIG.gustavo?.vid2, DEFAULT_GUSTAVO_ASSETS.vid2),
+  art: normalizeSlot(REACTION_CONFIG.gustavo?.art, DEFAULT_GUSTAVO_ASSETS.art)
+};
+const SPECIAL_ASSETS = { promax: PRO_MAX_ASSETS, gustavo: GUSTAVO_ASSETS };
 const REACTION_ASSETS = {};
 for (const entry of Array.isArray(REACTION_CONFIG.reactions) ? REACTION_CONFIG.reactions : []) {
   if (!entry || typeof entry.id !== 'string' || !entry.id) continue;
@@ -31,10 +67,31 @@ for (const entry of Array.isArray(REACTION_CONFIG.reactions) ? REACTION_CONFIG.r
   const volumeRaw = entry.mp3VolumePct;
   const volumeNum = volumeRaw === undefined || volumeRaw === null || volumeRaw === '' ? 100 : Number(volumeRaw);
   const mp3VolumePct = Number.isFinite(volumeNum) ? Math.min(100, Math.max(0, volumeNum)) : 100;
+  const media = [];
+  if (Array.isArray(entry.media)) {
+    for (const m of entry.media) {
+      if (!m || typeof m.path !== 'string' || !m.path.trim()) continue;
+      const path = m.path.trim().replace(/\\/g, '/');
+      const mime = String(m.mime || '').trim() || inferMime(path, 'image/png');
+      media.push({ path, mime, isVideo: m.isVideo === true || isVideoMedia(path, mime) });
+    }
+  }
+  if (!media.length) {
+    // Legacy single `image` / `video` config (same order the manager migrates).
+    if (entry.image?.path) {
+      const path = String(entry.image.path).trim();
+      media.push({ path, mime: entry.image.mime || inferMime(path, 'image/png'), isVideo: false });
+    }
+    if (entry.video?.path) {
+      const path = String(entry.video.path).trim();
+      media.push({ path, mime: entry.video.mime || inferMime(path, 'video/mp4'), isVideo: true });
+    }
+  }
   REACTION_ASSETS[entry.id] = {
     label: String(entry.label || entry.id),
-    image: entry.image?.path ? { path: entry.image.path, mime: entry.image.mime || 'image/png' } : null,
-    video: entry.video?.path ? { path: entry.video.path, mime: entry.video.mime || 'video/mp4' } : null,
+    media,
+    image: media.find((m) => !m.isVideo) || null,
+    video: media.find((m) => m.isVideo) || null,
     audio: entry.audio?.path || null,
     maxMs: Number.isFinite(audioDurationMs) && audioDurationMs > 0 ? audioDurationMs : 5000,
     mp3VolumePct,
@@ -53,8 +110,6 @@ const TOP_REELS_PATH = 'docs/melhores.json';
 // Instagram's CSP blocks chrome-extension:// images, so we read the bundled GIFs
 // here (the service worker can access them freely) and hand them to the content
 // script as data: URLs, which Instagram's img-src allows.
-let gifDataUrlsPromise = null;
-
 function arrayBufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer);
   let binary = '';
@@ -65,81 +120,70 @@ function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
-function loadGifDataUrl(path) {
-  return fetch(chrome.runtime.getURL(path))
-    .then((r) => {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.arrayBuffer();
-    })
-    .then((buf) => `data:image/gif;base64,${arrayBufferToBase64(buf)}`);
+// Any bundled asset (reaction media, PRO MAX/GUSTAVO slots, global overlay)
+// handed to the content script as a data: URL, because Instagram's CSP blocks
+// chrome-extension:// URLs. Cached per path + mime.
+const assetDataUrlPromises = new Map();
+function loadAssetDataUrl(path, mime) {
+  const safePath = String(path || '').trim();
+  const safeMime = String(mime || '').trim() || inferMime(safePath, 'application/octet-stream');
+  if (!safePath) return Promise.resolve('');
+  const key = safePath + '|' + safeMime;
+  if (!assetDataUrlPromises.has(key)) {
+    assetDataUrlPromises.set(key, fetch(chrome.runtime.getURL(safePath))
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      })
+      .then((buf) => `data:${safeMime};base64,${arrayBufferToBase64(buf)}`)
+      .catch(() => ''));
+  }
+  return assetDataUrlPromises.get(key);
+}
+
+// PRO MAX / GUSTAVO slot (image/GIF or video) as a data: URL.
+function getSpecialMedia(group, key) {
+  const assets = SPECIAL_ASSETS[group];
+  const spec = assets && Object.prototype.hasOwnProperty.call(assets, key) ? assets[key] : null;
+  if (!spec) return Promise.resolve({ src: '', path: '', mime: '', isVideo: false });
+  const isVideo = isVideoMedia(spec.path, spec.mime);
+  return loadAssetDataUrl(spec.path, spec.mime).then((src) => ({ src, path: spec.path, mime: spec.mime, isVideo }));
 }
 
 function getProMaxGifDataUrls() {
-  if (!gifDataUrlsPromise) {
-    gifDataUrlsPromise = Promise.allSettled([
-      loadGifDataUrl(GIF_ASSETS.alarm),
-      loadGifDataUrl(GIF_ASSETS.alert),
-      loadGifDataUrl(GIF_ASSETS.art)
-    ]).then(([alarm, alert, art]) => ({
-      alarm: alarm.status === 'fulfilled' ? alarm.value : '',
-      alert: alert.status === 'fulfilled' ? alert.value : '',
-      art: art.status === 'fulfilled' ? art.value : ''
-    })).catch(() => ({ alarm: '', alert: '', art: '' }));
-  }
-  return gifDataUrlsPromise;
+  const keys = ['alarm', 'alert', 'art'];
+  return Promise.all(keys.map((k) => getSpecialMedia('promax', k).then((r) => r.src).catch(() => '')))
+    .then(([alarm, alert, art]) => ({ alarm, alert, art }))
+    .catch(() => ({ alarm: '', alert: '', art: '' }));
 }
 
-// GUSTAVO media handed to the content script as data: URLs only if it cannot
-// build blob: URLs itself (Instagram's CSP); cached per asset.
-const gustavoMediaPromises = {};
 function getGustavoMediaDataUrl(key) {
-  const spec = GUSTAVO_ASSETS[key];
-  if (!spec) return Promise.resolve('');
-  if (!gustavoMediaPromises[key]) {
-    gustavoMediaPromises[key] = fetch(chrome.runtime.getURL(spec.path))
-      .then((r) => {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.arrayBuffer();
-      })
-      .then((buf) => `data:${spec.mime};base64,${arrayBufferToBase64(buf)}`)
-      .catch(() => '');
-  }
-  return gustavoMediaPromises[key];
+  return getSpecialMedia('gustavo', key).then((r) => r.src).catch(() => '');
 }
 
-// Reaction media handed to the content script as data: URLs (Instagram's CSP
-// allows them), same trick as the PRO MAX GIFs. Cached per reaction.
-const reactionImagePromises = {};
+// Reaction media item (`media[index]`) as a data: URL; legacy single-media
+// configs fall back to image/video at index 0.
+function getReactionMedia(reaction, index) {
+  const spec = REACTION_ASSETS[reaction];
+  const idx = Number.isInteger(index) && index >= 0 ? index : 0;
+  const item = spec && Array.isArray(spec.media) ? spec.media[idx] : null;
+  if (!item) return Promise.resolve({ src: '', path: '', mime: '', isVideo: false });
+  return loadAssetDataUrl(item.path, item.mime).then((src) => ({
+    src, path: item.path, mime: item.mime, isVideo: item.isVideo
+  }));
+}
+
 function getReactionImageDataUrl(reaction) {
-  const spec = REACTION_ASSETS[reaction];
-  if (!spec || !spec.image) return Promise.resolve('');
-  if (!reactionImagePromises[reaction]) {
-    reactionImagePromises[reaction] = fetch(chrome.runtime.getURL(spec.image.path))
-      .then((r) => {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.arrayBuffer();
-      })
-      .then((buf) => `data:${spec.image.mime};base64,${arrayBufferToBase64(buf)}`)
-      .catch(() => '');
-  }
-  return reactionImagePromises[reaction];
+  return getReactionMedia(reaction, 0).then((r) => r.src).catch(() => '');
 }
 
-// Only used as a fallback if the content script cannot build a blob: URL itself.
-const reactionVideoPromises = {};
-function getReactionVideoDataUrl(reaction) {
+function getReactionVideoDataUrl(reaction, index) {
   const spec = REACTION_ASSETS[reaction];
-  if (!spec || !spec.video) return Promise.resolve('');
-  if (!reactionVideoPromises[reaction]) {
-    reactionVideoPromises[reaction] = fetch(chrome.runtime.getURL(spec.video.path))
-      .then((r) => {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.arrayBuffer();
-      })
-      .then((buf) => `data:${spec.video.mime};base64,${arrayBufferToBase64(buf)}`)
-      .catch(() => '');
-  }
-  return reactionVideoPromises[reaction];
+  if (!spec || !spec.media.length) return Promise.resolve('');
+  let idx = Number.isInteger(index) && index >= 0 && spec.media[index]?.isVideo ? index : -1;
+  if (idx < 0) idx = spec.media.findIndex((m) => m.isVideo);
+  if (idx < 0) return Promise.resolve('');
+  return getReactionMedia(reaction, idx).then((r) => r.src).catch(() => '');
 }
 
 // Global overlay artwork (shown over reactions, PRO MAX and GUSTAVO) handed to
@@ -612,6 +656,24 @@ async function skipOnInstagramTab() {
   } catch {}
 }
 
+// A passed skip vote: when the active tab of the last-focused window is a
+// regular website (http/https and NOT Instagram, e.g. YouTube opened by Pausa),
+// close that tab. On Instagram (or anything else) keep the normal Reel skip.
+async function skipReelOrCloseWebsite() {
+  try {
+    const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const tab = Array.isArray(tabs) ? tabs[0] : null;
+    const url = tab?.url || '';
+    if (tab?.id != null && /^https?:\/\//i.test(url) && !isInstagramUrl(url)) {
+      if (tab.id === lastReelTabId) lastReelTabId = null;
+      if (tab.id === pauseYouTubeTabId) pauseYouTubeTabId = null;
+      await chrome.tabs.remove(tab.id);
+      return;
+    }
+  } catch {}
+  skipOnInstagramTab();
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === 'HOST_STATE_UPDATE' && msg.state) {
     latestState = msg.state;
@@ -623,7 +685,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg?.type === 'DO_SKIP_REEL') {
-    skipOnInstagramTab();
+    skipReelOrCloseWebsite();
     return;
   }
 
@@ -637,13 +699,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg?.type === 'GET_SPECIAL_MEDIA') {
+    const group = msg.group === 'gustavo' ? 'gustavo' : 'promax';
+    getSpecialMedia(group, String(msg.key || ''))
+      .then((res) => sendResponse(res))
+      .catch(() => sendResponse({ src: '', path: '', mime: '', isVideo: false }));
+    return true;
+  }
+
   if (msg?.type === 'GET_REACTION_MEDIA') {
-    getReactionImageDataUrl(String(msg.reaction || '')).then((image) => sendResponse({ image })).catch(() => sendResponse({ image: '' }));
+    const indexRaw = Number(msg.index);
+    const index = Number.isInteger(indexRaw) && indexRaw >= 0 ? indexRaw : 0;
+    getReactionMedia(String(msg.reaction || ''), index)
+      .then((res) => sendResponse({ ...res, image: res.src }))
+      .catch(() => sendResponse({ src: '', image: '', path: '', mime: '', isVideo: false }));
     return true;
   }
 
   if (msg?.type === 'GET_REACTION_VIDEO') {
-    getReactionVideoDataUrl(String(msg.reaction || '')).then((video) => sendResponse({ video })).catch(() => sendResponse({ video: '' }));
+    const indexRaw = Number(msg.index);
+    const index = Number.isInteger(indexRaw) && indexRaw >= 0 ? indexRaw : -1;
+    getReactionVideoDataUrl(String(msg.reaction || ''), index)
+      .then((video) => sendResponse({ src: video, video }))
+      .catch(() => sendResponse({ src: '', video: '' }));
     return true;
   }
 

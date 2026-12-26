@@ -49,7 +49,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "wPct": 100,
           "hPct": 100,
           "muted": false,
-          "volumePct": 100
+          "volumePct": 100,
+          "transparencyPct": 25
         }
       ],
       "audio": {
@@ -73,7 +74,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "wPct": 75,
           "hPct": 75,
           "muted": false,
-          "volumePct": 100
+          "volumePct": 100,
+          "transparencyPct": 60
         }
       ]
     },
@@ -91,7 +93,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "xPct": 50,
           "yPct": 50,
           "wPct": 100,
-          "hPct": 100
+          "hPct": 100,
+          "transparencyPct": 60
         }
       ],
       "audio": {
@@ -115,7 +118,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "wPct": 100,
           "hPct": 100,
           "muted": false,
-          "volumePct": 100
+          "volumePct": 100,
+          "transparencyPct": 60
         }
       ]
     },
@@ -133,7 +137,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "xPct": 50,
           "yPct": 50,
           "wPct": 100,
-          "hPct": 100
+          "hPct": 100,
+          "transparencyPct": 60
         }
       ],
       "audio": {
@@ -155,7 +160,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "xPct": 50,
           "yPct": 50,
           "wPct": 100,
-          "hPct": 100
+          "hPct": 100,
+          "transparencyPct": 60
         }
       ],
       "audio": {
@@ -179,7 +185,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "wPct": 100,
           "hPct": 100,
           "muted": false,
-          "volumePct": 100
+          "volumePct": 100,
+          "transparencyPct": 60
         }
       ]
     },
@@ -197,7 +204,8 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "xPct": 50,
           "yPct": 50,
           "wPct": 100,
-          "hPct": 100
+          "hPct": 100,
+          "transparencyPct": 60
         }
       ],
       "audio": {

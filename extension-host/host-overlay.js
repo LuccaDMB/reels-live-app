@@ -63,10 +63,12 @@
   const MIN_REACTION_MP3_VOLUME_PCT = 0;
   const MAX_REACTION_MP3_VOLUME_PCT = 100;
   const REACTION_MEDIA = {};
-  function normalizeTransparencyPct(value) {
-    if (value === undefined || value === null || value === '') return DEFAULT_REACTION_TRANSPARENCY_PCT;
+  function normalizeTransparencyPct(value, fallback) {
+    if (value === undefined || value === null || value === '') {
+      return fallback === undefined || fallback === null ? DEFAULT_REACTION_TRANSPARENCY_PCT : fallback;
+    }
     const n = Number(value);
-    if (!Number.isFinite(n)) return DEFAULT_REACTION_TRANSPARENCY_PCT;
+    if (!Number.isFinite(n)) return fallback === undefined || fallback === null ? DEFAULT_REACTION_TRANSPARENCY_PCT : fallback;
     return Math.min(MAX_REACTION_TRANSPARENCY_PCT, Math.max(MIN_REACTION_TRANSPARENCY_PCT, n));
   }
   function normalizeMp3VolumePct(value) {
@@ -152,6 +154,8 @@
       // Box center in % of viewport, clamped so the box stays fully visible.
       const xPct = clampNumber(m.xPct, wPct / 2, 100 - wPct / 2, 50);
       const yPct = clampNumber(m.yPct, hPct / 2, 100 - hPct / 2, 50);
+      // Per-media transparency (0-90); absent inherits the reaction value.
+      const itemTransparencyPct = normalizeTransparencyPct(m.transparencyPct, transparencyPct);
       items.push({
         path,
         mime,
@@ -160,6 +164,8 @@
         yPct,
         wPct,
         hPct,
+        transparencyPct: itemTransparencyPct,
+        opacity: (100 - itemTransparencyPct) / 100,
         // Video sound choice: true = muted + loops silently, false = plays once
         // with its own sound (volumePct). Absent keeps the legacy rule (muted
         // when paired with an MP3). Image/GIF items never carry sound.
@@ -1215,10 +1221,12 @@
       const w = item.wPct + 'vw';
       const h = item.hPct + 'vh';
       el.style.width = w;
-      el.style.height = h;
+      // height: auto + max-height lets the media keep its own aspect inside
+      // the box (never bigger than the box, no letterbox).
+      el.style.height = 'auto';
       el.style.maxWidth = w;
       el.style.maxHeight = h;
-      el.style.opacity = String(spec.opacity);
+      el.style.opacity = String(typeof item.opacity === 'number' ? item.opacity : spec.opacity);
       if (item.isVideo) {
         el.playsInline = true;
         el.setAttribute('playsinline', '');

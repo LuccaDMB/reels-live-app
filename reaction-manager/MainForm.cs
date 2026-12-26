@@ -438,7 +438,7 @@ public sealed class MainForm : Form
                     d.Media.Count + (d.Audio is not null ? " + MP3" : ""),
                     ReactionTypes.FormatDuration(d.VisualDurationMs),
                     ReactionTypes.FormatDuration(d.AudioDurationMs),
-                    d.TransparencyPct + "%"
+                    ReactionTypes.TransparencySummary(d)
                 })
                 { Tag = _drafts[i] };
                 _list.Items.Add(item);

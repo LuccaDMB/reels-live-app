@@ -221,6 +221,16 @@ public static class ConfigStore
                 m.Muted = null;
                 m.VolumePct = null;
             }
+            // Per-media transparency: explicit value wins, otherwise inherit
+            // the reaction-level value (legacy configs).
+            if (m.TransparencyPct is int t)
+            {
+                m.TransparencyPct = Math.Clamp(t, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
+            }
+            else
+            {
+                m.TransparencyPct = Math.Clamp(r.TransparencyPct, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
+            }
         }
         r.Media = media;
 

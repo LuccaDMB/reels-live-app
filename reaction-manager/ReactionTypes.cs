@@ -101,6 +101,18 @@ public static class ReactionTypes
     public static bool IsMp3File(string path) =>
         Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase);
 
+    // Summary for the manager list: one value when all media share it,
+    // "variada a-b%" when they differ (per-media transparency).
+    public static string TransparencySummary(ReactionDef r)
+    {
+        var list = r.Media ?? new List<MediaItem>();
+        var values = new HashSet<int>();
+        foreach (var m in list) values.Add(m.TransparencyPct ?? r.TransparencyPct);
+        if (values.Count == 0) return r.TransparencyPct + "%";
+        if (values.Count == 1) return values.First() + "%";
+        return "variada " + values.Min() + "–" + values.Max() + "%";
+    }
+
     public static string FormatDuration(int durationMs)
     {
         var seconds = durationMs / 1000.0;

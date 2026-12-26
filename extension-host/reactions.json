@@ -48,7 +48,8 @@
           "wPct": 100,
           "hPct": 100,
           "muted": false,
-          "volumePct": 100
+          "volumePct": 100,
+          "transparencyPct": 25
         }
       ],
       "audio": {
@@ -72,7 +73,8 @@
           "wPct": 75,
           "hPct": 75,
           "muted": false,
-          "volumePct": 100
+          "volumePct": 100,
+          "transparencyPct": 60
         }
       ]
     },
@@ -90,7 +92,8 @@
           "xPct": 50,
           "yPct": 50,
           "wPct": 100,
-          "hPct": 100
+          "hPct": 100,
+          "transparencyPct": 60
         }
       ],
       "audio": {
@@ -114,7 +117,8 @@
           "wPct": 100,
           "hPct": 100,
           "muted": false,
-          "volumePct": 100
+          "volumePct": 100,
+          "transparencyPct": 60
         }
       ]
     },
@@ -132,7 +136,8 @@
           "xPct": 50,
           "yPct": 50,
           "wPct": 100,
-          "hPct": 100
+          "hPct": 100,
+          "transparencyPct": 60
         }
       ],
       "audio": {
@@ -154,7 +159,8 @@
           "xPct": 50,
           "yPct": 50,
           "wPct": 100,
-          "hPct": 100
+          "hPct": 100,
+          "transparencyPct": 60
         }
       ],
       "audio": {
@@ -178,7 +184,8 @@
           "wPct": 100,
           "hPct": 100,
           "muted": false,
-          "volumePct": 100
+          "volumePct": 100,
+          "transparencyPct": 60
         }
       ]
     },
@@ -196,7 +203,8 @@
           "xPct": 50,
           "yPct": 50,
           "wPct": 100,
-          "hPct": 100
+          "hPct": 100,
+          "transparencyPct": 60
         }
       ],
       "audio": {

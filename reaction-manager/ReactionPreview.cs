@@ -20,6 +20,8 @@ public sealed class PreviewMediaItem
     public bool Muted { get; set; }
     // Video only: own volume 0-100.
     public int VolumePct { get; set; } = ReactionTypes.DefaultVideoVolumePct;
+    // Per-media transparency (0-90); null = inherit the reaction-level value.
+    public int? TransparencyPct { get; set; }
 }
 
 /// <summary>Everything needed to replay one reaction in the browser preview window.</summary>
@@ -116,6 +118,9 @@ public static class ReactionPreview
             // Same normalization/clamping as the manager and the runtime.
             var geo = new MediaItem { Path = it.Path, XPct = it.XPct, YPct = it.YPct, WPct = it.WPct, HPct = it.HPct };
             MediaGeometry.Normalize(geo);
+            // Per-item transparency wins; otherwise inherit the reaction-level.
+            var transpPct = Math.Clamp(it.TransparencyPct ?? spec.TransparencyPct,
+                ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
             media.Add(new
             {
                 url = FileUrl(it.Path),
@@ -127,7 +132,8 @@ public static class ReactionPreview
                 muted = isVideo && it.Muted,
                 volume = isVideo
                     ? Math.Clamp(it.VolumePct, ReactionTypes.MinVideoVolumePct, ReactionTypes.MaxVideoVolumePct) / 100.0
-                    : 1.0
+                    : 1.0,
+                opacity = (100 - transpPct) / 100.0
             });
         }
 
@@ -559,10 +565,12 @@ public static class ReactionPreview
         const w = m.wPct + 'vw';
         const h = m.hPct + 'vh';
         el.style.width = w;
-        el.style.height = h;
+        // height: auto + max-height lets the media keep its own aspect inside
+        // the box (never bigger than the box, no letterbox).
+        el.style.height = 'auto';
         el.style.maxWidth = w;
         el.style.maxHeight = h;
-        el.style.opacity = String(CFG.opacity);
+        el.style.opacity = String(typeof m.opacity === 'number' ? m.opacity : CFG.opacity);
         if (m.isVideo) {
           el.playsInline = true;
           el.setAttribute('playsinline', '');

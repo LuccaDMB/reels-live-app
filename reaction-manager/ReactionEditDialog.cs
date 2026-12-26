@@ -80,6 +80,15 @@ public sealed class ReactionEditDialog : Form
         _overlay = overlay?.Clone();
         _pendingOverlaySource = pendingOverlaySource;
         _items = _draft.Def.Media.Select(m => m.Clone()).ToList();
+        // Aspect-lock each item's box to its media's real aspect (shrink
+        // inside the current box, keeping the center), and materialize
+        // per-item transparency from the reaction-level value when absent.
+        foreach (var it in _items)
+        {
+            var aspect = MediaAspect.TryGet(ResolveMediaSource(it), ReactionTypes.IsVideoMedia(it));
+            if (aspect is > 0) MediaGeometry.TightenToAspect(it, MediaGeometry.PctAspectForMedia(aspect.Value));
+            it.TransparencyPct ??= _draft.Def.TransparencyPct;
+        }
         _pickedAudio = _draft.NewAudioSource;
         _selectedIndex = _items.Count > 0 ? 0 : -1;
         _mp3VolumePct = Math.Clamp(_draft.Def.Mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
@@ -154,9 +163,19 @@ public sealed class ReactionEditDialog : Form
         _numTransparency.Increment = 5;
         _numTransparency.Value = ReactionTypes.DefaultTransparencyPct;
         Controls.Add(_numTransparency);
-        var lblTransparencyHint = MakeLabel("0% = opaca · 60% = padrão (40% visível) · 90% = quase invisível", 254, 124, 606);
+        var lblTransparencyHint = MakeLabel("da mídia selecionada · 0% = opaca · 60% = padrão (40% visível) · 90% = quase invisível", 254, 124, 606);
         lblTransparencyHint.ForeColor = Color.FromArgb(100, 106, 118);
         Controls.Add(lblTransparencyHint);
+
+        _numTransparency.ValueChanged += (_, _) =>
+        {
+            if (_updatingUi) return;
+            var sel = SelectedItem;
+            if (sel is null) return;
+            sel.TransparencyPct = Math.Clamp((int)Math.Round(_numTransparency.Value), ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
+            UpdateSelectedUi();
+        };
+        _tips.SetToolTip(_numTransparency, "Transparência da mídia selecionada (0% = opaca, 60% = padrão, 90% = quase invisível). Cada mídia pode ter a própria; quando não há seleção mantém a da reação.");
 
         _tips.SetToolTip(_numVisualDuration, "Tempo que todas as imagens/GIFs/vídeos ficam na tela. O overlay global some junto.");
         _tips.SetToolTip(_numAudioDuration, "Tempo máximo do MP3. Pode ser maior que as mídias para o som continuar depois.");
@@ -535,8 +554,20 @@ public sealed class ReactionEditDialog : Form
         else
         {
             var heading = _items.Count == 1 ? "Mídia 1 de 1" : $"Mídia {_selectedIndex + 1} de {_items.Count}";
+            var transp = sel.TransparencyPct ?? _draft.Def.TransparencyPct;
             _lblSelected.Text = $"{heading}: {ItemFileName(sel)}\r\n" +
-                                $"{ItemKind(sel)} · caixa {sel.WPct:0.#}% × {sel.HPct:0.#}% · {MediaGeometry.DescribePosition(sel)}";
+                                $"{ItemKind(sel)} · caixa {sel.WPct:0.#}% × {sel.HPct:0.#}% · transparência {transp}% · {MediaGeometry.DescribePosition(sel)}";
+        }
+
+        _numTransparency.Enabled = sel is not null;
+        _updatingUi = true;
+        try
+        {
+            _numTransparency.Value = Math.Clamp((int)(sel?.TransparencyPct ?? _draft.Def.TransparencyPct), (int)_numTransparency.Minimum, (int)_numTransparency.Maximum);
+        }
+        finally
+        {
+            _updatingUi = false;
         }
 
         var isVideo = sel is not null && ReactionTypes.IsVideoMedia(sel);
@@ -598,7 +629,11 @@ public sealed class ReactionEditDialog : Form
     {
         var sel = SelectedItem;
         if (sel is null) return;
-        MediaGeometry.ResizeUniform(sel, pct);
+        // Preserve the media's real aspect: the preset is the largest
+        // aspect-correct box whose biggest dimension is <= pct.
+        var aspect = MediaAspect.TryGet(ResolveMediaSource(sel), ReactionTypes.IsVideoMedia(sel));
+        double pctAspect = aspect is > 0 ? MediaGeometry.PctAspectForMedia(aspect.Value) : MediaGeometry.CurrentPctAspect(sel);
+        MediaGeometry.ResizeUniformToAspect(sel, pctAspect, pct);
         _stage.RefreshView();
         UpdateSelectedUi();
     }
@@ -739,11 +774,18 @@ public sealed class ReactionEditDialog : Form
             PendingSource = path,
             XPct = MediaGeometry.DefaultXPct,
             YPct = MediaGeometry.DefaultYPct,
-            // The first medium keeps the legacy full-screen look; extra ones
-            // start at half size so they are easy to see and rearrange.
-            WPct = first ? 100 : 50,
-            HPct = first ? 100 : 50
+            WPct = MediaGeometry.DefaultWPct,
+            HPct = MediaGeometry.DefaultHPct
         };
+        // The box matches the media's real aspect, as large as the current
+        // max (first medium: full-screen, extras: half).
+        var aspect = MediaAspect.TryGet(path, isVideo);
+        double pctAspect = aspect is > 0 ? MediaGeometry.PctAspectForMedia(aspect.Value) : MediaGeometry.CurrentPctAspect(item);
+        var max = first ? (double)MediaGeometry.MaxSizePct : 50.0;
+        var (w, h) = MediaGeometry.FitBox(pctAspect, max, max);
+        item.WPct = w;
+        item.HPct = h;
+        item.TransparencyPct = Math.Clamp(_draft.Def.TransparencyPct, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
         if (isVideo)
         {
             item.Muted = false;
@@ -826,7 +868,9 @@ public sealed class ReactionEditDialog : Form
                 HPct = it.HPct,
                 Muted = it.Muted ?? false,
                 VolumePct = Math.Clamp(it.VolumePct ?? ReactionTypes.DefaultVideoVolumePct,
-                    ReactionTypes.MinVideoVolumePct, ReactionTypes.MaxVideoVolumePct)
+                    ReactionTypes.MinVideoVolumePct, ReactionTypes.MaxVideoVolumePct),
+                TransparencyPct = Math.Clamp(it.TransparencyPct ?? _draft.Def.TransparencyPct,
+                    ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct)
             });
         }
         return new PreviewSpec
@@ -836,7 +880,7 @@ public sealed class ReactionEditDialog : Form
             AudioPath = EffectiveAudioPath,
             VisualDurationMs = (int)Math.Round(_numVisualDuration.Value * 1000m),
             AudioDurationMs = (int)Math.Round(_numAudioDuration.Value * 1000m),
-            TransparencyPct = (int)_numTransparency.Value,
+            TransparencyPct = Math.Clamp(_draft.Def.TransparencyPct, ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct),
             Mp3VolumePct = Math.Clamp(_mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct),
             OverlayPath = ResolvePreviewOverlayPath(),
             OverlaySizePct = _overlay?.SizePct ?? 100,
@@ -913,6 +957,9 @@ public sealed class ReactionEditDialog : Form
             }
             if (!string.IsNullOrWhiteSpace(item.PendingSource) && !CheckSize(item.PendingSource!)) return;
             MediaGeometry.Normalize(item);
+            // Per-media transparency: explicit value or inherit the reaction's.
+            item.TransparencyPct = Math.Clamp(item.TransparencyPct ?? _draft.Def.TransparencyPct,
+                ReactionTypes.MinTransparencyPct, ReactionTypes.MaxTransparencyPct);
             if (ReactionTypes.IsVideoMedia(item))
             {
                 item.Muted ??= false;
@@ -944,7 +991,6 @@ public sealed class ReactionEditDialog : Form
         result.Def.Label = label;
         result.Def.VisualDurationMs = visualDurationMs;
         result.Def.AudioDurationMs = audioDurationMs;
-        result.Def.TransparencyPct = (int)_numTransparency.Value;
         result.Def.Mp3VolumePct = Math.Clamp(_mp3VolumePct, ReactionTypes.MinMp3VolumePct, ReactionTypes.MaxMp3VolumePct);
         result.Def.SizePct = null;
         result.Def.VideoMuted = null;

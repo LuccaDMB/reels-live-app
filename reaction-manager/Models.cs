@@ -36,6 +36,11 @@ public sealed class MediaItem
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? VolumePct { get; set; }
 
+    // Per-media transparency (0-90), independent of the reaction-level value.
+    // Null = inherit the reaction's transparency (legacy).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TransparencyPct { get; set; }
+
     // Unsaved source file picked in the manager; copied into the repo on save.
     // Never serialized.
     [JsonIgnore]
@@ -56,6 +61,7 @@ public sealed class MediaItem
         HPct = HPct,
         Muted = Muted,
         VolumePct = VolumePct,
+        TransparencyPct = TransparencyPct,
         PendingSource = PendingSource
     };
 }

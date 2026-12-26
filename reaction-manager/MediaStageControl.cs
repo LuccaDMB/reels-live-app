@@ -232,53 +232,35 @@ public sealed class MediaStageControl : Control
         }
         else
         {
-            // Resize from the original geometry using the dragged handle edges.
-            var left = _origXPct - _origWPct / 2;
-            var right = _origXPct + _origWPct / 2;
-            var top = _origYPct - _origHPct / 2;
-            var bottom = _origYPct + _origHPct / 2;
+            // Aspect-locked resize: keep the media's real aspect, anchored to
+            // the opposite corner/edge of the dragged handle.
+            var orig = new MediaItem
+            {
+                XPct = _origXPct,
+                YPct = _origYPct,
+                WPct = _origWPct,
+                HPct = _origHPct
+            };
+            var pctAspect = ResolveItemAspectPct(item);
+            var handle = _drag switch
+            {
+                DragMode.N => MediaGeometry.BoxHandle.N,
+                DragMode.S => MediaGeometry.BoxHandle.S,
+                DragMode.E => MediaGeometry.BoxHandle.E,
+                DragMode.W => MediaGeometry.BoxHandle.W,
+                DragMode.NE => MediaGeometry.BoxHandle.NE,
+                DragMode.NW => MediaGeometry.BoxHandle.NW,
+                DragMode.SE => MediaGeometry.BoxHandle.SE,
+                DragMode.SW => MediaGeometry.BoxHandle.SW,
+                _ => MediaGeometry.BoxHandle.None
+            };
             var mx = Math.Clamp(PctX(e.X), 0, 100);
             var my = Math.Clamp(PctY(e.Y), 0, 100);
-
-            if (_drag is DragMode.W or DragMode.NW or DragMode.SW)
-                left = Math.Clamp(mx, 0, right - MinSizePct);
-            if (_drag is DragMode.E or DragMode.NE or DragMode.SE)
-                right = Math.Clamp(mx, left + MinSizePct, 100);
-            if (_drag is DragMode.N or DragMode.NW or DragMode.NE)
-                top = Math.Clamp(my, 0, bottom - MinSizePct);
-            if (_drag is DragMode.S or DragMode.SW or DragMode.SE)
-                bottom = Math.Clamp(my, top + MinSizePct, 100);
-
-            // Snap the moved edge to the center lines / borders.
-            if (_drag is DragMode.W or DragMode.NW or DragMode.SW)
-            {
-                if (Math.Abs(left - 0) <= SnapEps) left = 0;
-                if (Math.Abs((left + right) / 2 - 50) <= SnapEps) left = 50 - (right - 50);
-            }
-            if (_drag is DragMode.E or DragMode.NE or DragMode.SE)
-            {
-                if (Math.Abs(right - 100) <= SnapEps) right = 100;
-                if (Math.Abs((left + right) / 2 - 50) <= SnapEps) right = 50 + (50 - left);
-            }
-            if (_drag is DragMode.N or DragMode.NW or DragMode.NE)
-            {
-                if (Math.Abs(top - 0) <= SnapEps) top = 0;
-                if (Math.Abs((top + bottom) / 2 - 50) <= SnapEps) top = 50 - (bottom - 50);
-            }
-            if (_drag is DragMode.S or DragMode.SW or DragMode.SE)
-            {
-                if (Math.Abs(bottom - 100) <= SnapEps) bottom = 100;
-                if (Math.Abs((top + bottom) / 2 - 50) <= SnapEps) bottom = 50 + (50 - top);
-            }
-
-            var w = Math.Max(MinSizePct, right - left);
-            var h = Math.Max(MinSizePct, bottom - top);
-            var cx = left + w / 2;
-            var cy = top + h / 2;
-            item.WPct = MediaGeometry.ClampSize(w);
-            item.HPct = MediaGeometry.ClampSize(h);
-            item.XPct = MediaGeometry.ClampXPct(cx, item.WPct);
-            item.YPct = MediaGeometry.ClampYPct(cy, item.HPct);
+            MediaGeometry.ResizeLocked(orig, pctAspect, handle, mx, my);
+            item.WPct = orig.WPct;
+            item.HPct = orig.HPct;
+            item.XPct = orig.XPct;
+            item.YPct = orig.YPct;
         }
         Invalidate();
         ItemsChanged?.Invoke(this, EventArgs.Empty);
@@ -510,6 +492,18 @@ public sealed class MediaStageControl : Control
         p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
         p.CloseFigure();
         return p;
+    }
+
+    private double ResolveItemAspectPct(MediaItem item)
+    {
+        // Real aspect of the item's miniature (frame/image), else probe the file.
+        var img = LoadVisual(item);
+        if (img is not null && img.Width > 0 && img.Height > 0)
+            return MediaGeometry.PctAspectForMedia(img.Width / (double)img.Height);
+        var src = SourceResolver?.Invoke(item);
+        var aspect = MediaAspect.TryGet(src, ReactionTypes.IsVideoMedia(item));
+        if (aspect is > 0) return MediaGeometry.PctAspectForMedia(aspect.Value);
+        return MediaGeometry.CurrentPctAspect(item);
     }
 
     private Image? LoadVisual(MediaItem item)

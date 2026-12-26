@@ -111,10 +111,10 @@ globalThis.REELS_REACTIONS_CONFIG = {
         {
           "path": "assets/reactions/jade-alert.gif",
           "mime": "image/gif",
-          "xPct": 32.08,
-          "yPct": 47.63,
-          "wPct": 31.07,
-          "hPct": 49.76,
+          "xPct": 35.37,
+          "yPct": 46.43,
+          "wPct": 29.9,
+          "hPct": 47.88,
           "transparencyPct": 75
         }
       ],

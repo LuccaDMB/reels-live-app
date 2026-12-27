@@ -263,6 +263,93 @@ globalThis.REELS_REACTIONS_CONFIG = {
       }
     },
     {
+      "id": "pantera",
+      "label": "PANTERA",
+      "visualDurationMs": 4000,
+      "audioDurationMs": 5000,
+      "transparencyPct": 60,
+      "mp3VolumePct": 5,
+      "media": [
+        {
+          "path": "assets/reactions/pantera-media1.gif",
+          "mime": "image/gif",
+          "xPct": 13.36,
+          "yPct": 72.99,
+          "wPct": 15.14,
+          "hPct": 25,
+          "transparencyPct": 0
+        },
+        {
+          "path": "assets/reactions/pantera-media2.gif",
+          "mime": "image/gif",
+          "xPct": 58.1,
+          "yPct": 72.35,
+          "wPct": 15.14,
+          "hPct": 25,
+          "transparencyPct": 0
+        },
+        {
+          "path": "assets/reactions/pantera-media3.jpg",
+          "mime": "image/jpeg",
+          "xPct": 35.49,
+          "yPct": 70.77,
+          "wPct": 29.6,
+          "hPct": 29.61,
+          "transparencyPct": 20
+        }
+      ],
+      "audio": {
+        "path": "assets/reactions/pantera-audio.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
+      "id": "uh",
+      "label": "UH",
+      "visualDurationMs": 500,
+      "audioDurationMs": 600,
+      "transparencyPct": 60,
+      "mp3VolumePct": 35,
+      "media": [
+        {
+          "path": "assets/reactions/uh-media1.png",
+          "mime": "image/png",
+          "xPct": 37.72,
+          "yPct": 55.32,
+          "wPct": 24.28,
+          "hPct": 52.58,
+          "transparencyPct": 20
+        }
+      ],
+      "audio": {
+        "path": "assets/reactions/uh-audio.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
+      "id": "jadealert",
+      "label": "jade alert",
+      "visualDurationMs": 4000,
+      "audioDurationMs": 8000,
+      "transparencyPct": 60,
+      "mp3VolumePct": 17,
+      "media": [
+        {
+          "path": "assets/reactions/jade-alert.gif",
+          "mime": "image/gif",
+          "xPct": 35.37,
+          "yPct": 46.43,
+          "wPct": 29.9,
+          "hPct": 47.88,
+          "transparencyPct": 61
+        }
+      ],
+      "audio": {
+        "path": "assets/reactions/jade-alert.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
       "id": "arthur",
       "label": "arthur esvael",
       "visualDurationMs": 5000,
@@ -326,29 +413,6 @@ globalThis.REELS_REACTIONS_CONFIG = {
       ],
       "audio": {
         "path": "assets/reactions/fica-caladinha.mp3",
-        "mime": "audio/mpeg"
-      }
-    },
-    {
-      "id": "jadealert",
-      "label": "jade alert",
-      "visualDurationMs": 4000,
-      "audioDurationMs": 8000,
-      "transparencyPct": 60,
-      "mp3VolumePct": 17,
-      "media": [
-        {
-          "path": "assets/reactions/jade-alert.gif",
-          "mime": "image/gif",
-          "xPct": 35.37,
-          "yPct": 46.43,
-          "wPct": 29.9,
-          "hPct": 47.88,
-          "transparencyPct": 61
-        }
-      ],
-      "audio": {
-        "path": "assets/reactions/jade-alert.mp3",
         "mime": "audio/mpeg"
       }
     },

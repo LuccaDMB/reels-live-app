@@ -164,12 +164,14 @@
           <button type="button" class="react-item" data-reaction="giga">3 - giga</button>
           <button type="button" class="react-item" data-reaction="kys">4 - kys</button>
           <button type="button" class="react-item" data-reaction="cyka-blyat">5 - cyka blyat</button>
-          <button type="button" class="react-item" data-reaction="arthur">6 - arthur esvael</button>
-          <button type="button" class="react-item" data-reaction="showdebola">7 - show de bola</button>
-          <button type="button" class="react-item" data-reaction="ficacaladinha">8 - fica caladinha</button>
-          <button type="button" class="react-item" data-reaction="jadealert">9 - jade alert</button>
-          <button type="button" class="react-item" data-reaction="anoes">10 - os anões estão com alzheimer</button>
-          <button type="button" class="react-item" data-reaction="tuesarna">11 - tu é sarna</button>
+          <button type="button" class="react-item" data-reaction="pantera">6 - PANTERA</button>
+          <button type="button" class="react-item" data-reaction="uh">7 - UH</button>
+          <button type="button" class="react-item" data-reaction="jadealert">8 - jade alert</button>
+          <button type="button" class="react-item" data-reaction="arthur">9 - arthur esvael</button>
+          <button type="button" class="react-item" data-reaction="showdebola">10 - show de bola</button>
+          <button type="button" class="react-item" data-reaction="ficacaladinha">11 - fica caladinha</button>
+          <button type="button" class="react-item" data-reaction="anoes">12 - os anões estão com alzheimer</button>
+          <button type="button" class="react-item" data-reaction="tuesarna">13 - tu é sarna</button>
           <!-- REACTIONS_MENU_END -->
         </div>
         <div class="toast" id="toast"></div>

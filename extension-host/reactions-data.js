@@ -171,7 +171,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 3500,
       "audioDurationMs": 3500,
       "transparencyPct": 60,
-      "mp3VolumePct": 10,
+      "mp3VolumePct": 15,
       "media": [
         {
           "path": "assets/reactions/kys-media1.mp4",
@@ -192,7 +192,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "wPct": 9.93,
           "hPct": 13.24,
           "muted": false,
-          "volumePct": 5,
+          "volumePct": 2,
           "transparencyPct": 60
         },
         {
@@ -227,7 +227,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 80.48,
           "wPct": 23.06,
           "hPct": 30.19,
-          "transparencyPct": 60
+          "transparencyPct": 40
         },
         {
           "path": "assets/reactions/cyka-blyat-media2.gif",
@@ -236,7 +236,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 46.29,
           "wPct": 18.64,
           "hPct": 50,
-          "transparencyPct": 60
+          "transparencyPct": 10
         },
         {
           "path": "assets/reactions/cyka-blyat-media3.gif",
@@ -245,7 +245,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 24.47,
           "wPct": 23.36,
           "hPct": 41.53,
-          "transparencyPct": 60
+          "transparencyPct": 40
         },
         {
           "path": "assets/reactions/cyka-blyat-media4.gif",
@@ -254,7 +254,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 45.77,
           "wPct": 18.64,
           "hPct": 50,
-          "transparencyPct": 60
+          "transparencyPct": 10
         }
       ],
       "audio": {
@@ -268,7 +268,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 4000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
-      "mp3VolumePct": 5,
+      "mp3VolumePct": 15,
       "media": [
         {
           "path": "assets/reactions/pantera-media1.gif",

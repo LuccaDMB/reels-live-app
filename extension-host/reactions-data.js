@@ -129,17 +129,17 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "xPct": 7.97,
           "yPct": 33.93,
           "wPct": 15.93,
-          "hPct": 32.67,
+          "hPct": 32.66,
           "transparencyPct": 60
         },
         {
           "path": "assets/reactions/giga-media2.jpg",
           "mime": "image/jpeg",
-          "xPct": 35.27,
-          "yPct": 24.09,
+          "xPct": 35.42,
+          "yPct": 18.27,
           "wPct": 30.06,
           "hPct": 29.61,
-          "transparencyPct": 21
+          "transparencyPct": 55
         },
         {
           "path": "assets/reactions/giga-media3.png",
@@ -157,7 +157,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 80.88,
           "wPct": 18.98,
           "hPct": 33.74,
-          "transparencyPct": 60
+          "transparencyPct": 26
         }
       ],
       "audio": {

@@ -397,18 +397,18 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "id": "ficacaladinha",
       "label": "fica caladinha",
       "visualDurationMs": 2000,
-      "audioDurationMs": 1800,
+      "audioDurationMs": 1900,
       "transparencyPct": 60,
       "mp3VolumePct": 11,
       "media": [
         {
           "path": "assets/reactions/fica-caladinha.jpg",
           "mime": "image/jpeg",
-          "xPct": 32.21,
+          "xPct": 35.68,
           "yPct": 50,
-          "wPct": 31.4,
-          "hPct": 55.83,
-          "transparencyPct": 80
+          "wPct": 28.05,
+          "hPct": 49.87,
+          "transparencyPct": 40
         }
       ],
       "audio": {

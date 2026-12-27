@@ -159,12 +159,16 @@
         <div class="panel react-panel" id="xPanel">
           <div class="p-title">Reações</div>
           <!-- REACTIONS_MENU_START -->
-          <button type="button" class="react-item" data-reaction="arthur">1 - arthur esvael</button>
-          <button type="button" class="react-item" data-reaction="showdebola">2 - show de bola</button>
-          <button type="button" class="react-item" data-reaction="ficacaladinha">3 - fica caladinha</button>
-          <button type="button" class="react-item" data-reaction="jadealert">4 - jade alert</button>
-          <button type="button" class="react-item" data-reaction="anoes">5 - os anões estão com alzheimer</button>
-          <button type="button" class="react-item" data-reaction="tuesarna">6 - tu é sarna</button>
+          <button type="button" class="react-item" data-reaction="happy">1 - happy</button>
+          <button type="button" class="react-item" data-reaction="giga">2 - giga</button>
+          <button type="button" class="react-item" data-reaction="kys">3 - kys</button>
+          <button type="button" class="react-item" data-reaction="cyka-blyat">4 - cyka blyat</button>
+          <button type="button" class="react-item" data-reaction="arthur">5 - arthur esvael</button>
+          <button type="button" class="react-item" data-reaction="showdebola">6 - show de bola</button>
+          <button type="button" class="react-item" data-reaction="ficacaladinha">7 - fica caladinha</button>
+          <button type="button" class="react-item" data-reaction="jadealert">8 - jade alert</button>
+          <button type="button" class="react-item" data-reaction="anoes">9 - os anões estão com alzheimer</button>
+          <button type="button" class="react-item" data-reaction="tuesarna">10 - tu é sarna</button>
           <!-- REACTIONS_MENU_END -->
         </div>
         <div class="toast" id="toast"></div>

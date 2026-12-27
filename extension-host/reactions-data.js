@@ -34,6 +34,194 @@ globalThis.REELS_REACTIONS_CONFIG = {
   },
   "reactions": [
     {
+      "id": "happy",
+      "label": "happy",
+      "visualDurationMs": 3000,
+      "audioDurationMs": 3000,
+      "transparencyPct": 60,
+      "mp3VolumePct": 2,
+      "media": [
+        {
+          "path": "assets/reactions/happy-media1.png",
+          "mime": "image/png",
+          "xPct": 36.08,
+          "yPct": 50,
+          "wPct": 43.01,
+          "hPct": 76.47,
+          "transparencyPct": 45
+        },
+        {
+          "path": "assets/reactions/happy-media2.png",
+          "mime": "image/png",
+          "xPct": 81.22,
+          "yPct": 83.79,
+          "wPct": 12.11,
+          "hPct": 28.7,
+          "transparencyPct": 19
+        },
+        {
+          "path": "assets/reactions/happy-media3.gif",
+          "mime": "image/gif",
+          "xPct": 36.9,
+          "yPct": 81.52,
+          "wPct": 24.41,
+          "hPct": 31.67,
+          "transparencyPct": 60
+        }
+      ],
+      "audio": {
+        "path": "assets/reactions/happy-audio.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
+      "id": "giga",
+      "label": "giga",
+      "visualDurationMs": 3000,
+      "audioDurationMs": 3000,
+      "transparencyPct": 60,
+      "mp3VolumePct": 3,
+      "media": [
+        {
+          "path": "assets/reactions/giga-media1.png",
+          "mime": "image/png",
+          "xPct": 7.97,
+          "yPct": 33.93,
+          "wPct": 15.94,
+          "hPct": 32.67,
+          "transparencyPct": 60
+        },
+        {
+          "path": "assets/reactions/giga-media2.jpg",
+          "mime": "image/jpeg",
+          "xPct": 35.42,
+          "yPct": 80.7,
+          "wPct": 30.06,
+          "hPct": 29.61,
+          "transparencyPct": 21
+        },
+        {
+          "path": "assets/reactions/giga-media3.png",
+          "mime": "image/png",
+          "xPct": 92.03,
+          "yPct": 33.14,
+          "wPct": 15.95,
+          "hPct": 32.67,
+          "transparencyPct": 60
+        },
+        {
+          "path": "assets/reactions/giga-media4.gif",
+          "mime": "image/gif",
+          "xPct": 76.23,
+          "yPct": 78.5,
+          "wPct": 18.98,
+          "hPct": 33.74,
+          "transparencyPct": 60
+        }
+      ],
+      "audio": {
+        "path": "assets/reactions/giga-audio.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
+      "id": "kys",
+      "label": "kys",
+      "visualDurationMs": 3500,
+      "audioDurationMs": 3500,
+      "transparencyPct": 60,
+      "mp3VolumePct": 10,
+      "media": [
+        {
+          "path": "assets/reactions/kys-media1.mp4",
+          "mime": "video/mp4",
+          "xPct": 35.2,
+          "yPct": 13.76,
+          "wPct": 9.97,
+          "hPct": 13.3,
+          "muted": true,
+          "volumePct": 100,
+          "transparencyPct": 60
+        },
+        {
+          "path": "assets/reactions/kys-media2.mp4",
+          "mime": "video/mp4",
+          "xPct": 35.36,
+          "yPct": 89.63,
+          "wPct": 9.93,
+          "hPct": 13.24,
+          "muted": false,
+          "volumePct": 1,
+          "transparencyPct": 60
+        },
+        {
+          "path": "assets/reactions/kys-media3.mp4",
+          "mime": "video/mp4",
+          "xPct": 35.38,
+          "yPct": 51.79,
+          "wPct": 29.54,
+          "hPct": 52.52,
+          "muted": false,
+          "volumePct": 0,
+          "transparencyPct": 35
+        }
+      ],
+      "audio": {
+        "path": "assets/reactions/kys-audio.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
+      "id": "cyka-blyat",
+      "label": "cyka blyat",
+      "visualDurationMs": 4000,
+      "audioDurationMs": 4000,
+      "transparencyPct": 60,
+      "mp3VolumePct": 100,
+      "media": [
+        {
+          "path": "assets/reactions/cyka-blyat-media1.gif",
+          "mime": "image/gif",
+          "xPct": 36.23,
+          "yPct": 80.48,
+          "wPct": 23.06,
+          "hPct": 30.19,
+          "transparencyPct": 60
+        },
+        {
+          "path": "assets/reactions/cyka-blyat-media2.gif",
+          "mime": "image/gif",
+          "xPct": 65.33,
+          "yPct": 46.29,
+          "wPct": 18.64,
+          "hPct": 50,
+          "transparencyPct": 60
+        },
+        {
+          "path": "assets/reactions/cyka-blyat-media3.gif",
+          "mime": "image/gif",
+          "xPct": 35.64,
+          "yPct": 24.47,
+          "wPct": 23.36,
+          "hPct": 41.53,
+          "transparencyPct": 60
+        },
+        {
+          "path": "assets/reactions/cyka-blyat-media4.gif",
+          "mime": "image/gif",
+          "xPct": 11.3,
+          "yPct": 45.77,
+          "wPct": 18.64,
+          "hPct": 50,
+          "transparencyPct": 60
+        }
+      ],
+      "audio": {
+        "path": "assets/reactions/cyka-blyat-audio.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
       "id": "arthur",
       "label": "arthur esvael",
       "visualDurationMs": 5000,

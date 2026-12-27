@@ -580,7 +580,20 @@ async function broadcastToOverlayTabs(message) {
 
 // Pause opens the real YouTube page in a new tab so the song plays with sound
 // (embedded iframes inside the extension overlay were blocked from autoplaying).
-const PAUSE_YT_URL = 'https://www.youtube.com/watch?v=q1X43lcU7Ck&t=6s&autoplay=1';
+// Each pause starts at a random point of the video, between 6s and 93s.
+const PAUSE_YT_VIDEO_URL = 'https://www.youtube.com/watch?v=q1X43lcU7Ck';
+const PAUSE_YT_START_MIN_SEC = 6;
+const PAUSE_YT_START_MAX_SEC = 93;
+
+function randomPauseStartSec() {
+  const span = PAUSE_YT_START_MAX_SEC - PAUSE_YT_START_MIN_SEC + 1;
+  return PAUSE_YT_START_MIN_SEC + Math.floor(Math.random() * span);
+}
+
+function pauseYouTubeUrl() {
+  return `${PAUSE_YT_VIDEO_URL}&t=${randomPauseStartSec()}s&autoplay=1`;
+}
+
 let pauseYouTubeTabId = null;
 let wasPauseActive = false;
 
@@ -594,7 +607,7 @@ async function openPauseYouTubeTab() {
       }
       pauseYouTubeTabId = null;
     }
-    const tab = await chrome.tabs.create({ url: PAUSE_YT_URL, active: true });
+    const tab = await chrome.tabs.create({ url: pauseYouTubeUrl(), active: true });
     pauseYouTubeTabId = tab?.id ?? null;
   } catch {}
 }

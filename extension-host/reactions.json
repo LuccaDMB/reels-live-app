@@ -84,17 +84,17 @@
         {
           "path": "assets/reactions/happy-media1.png",
           "mime": "image/png",
-          "xPct": 36.08,
-          "yPct": 50,
+          "xPct": 35.48,
+          "yPct": 38.23,
           "wPct": 43.01,
-          "hPct": 76.47,
+          "hPct": 76.46,
           "transparencyPct": 45
         },
         {
           "path": "assets/reactions/happy-media2.png",
           "mime": "image/png",
-          "xPct": 81.22,
-          "yPct": 83.79,
+          "xPct": 36.43,
+          "yPct": 52.58,
           "wPct": 12.11,
           "hPct": 28.7,
           "transparencyPct": 19
@@ -102,10 +102,10 @@
         {
           "path": "assets/reactions/happy-media3.gif",
           "mime": "image/gif",
-          "xPct": 36.9,
-          "yPct": 81.52,
-          "wPct": 24.41,
-          "hPct": 31.67,
+          "xPct": 35.19,
+          "yPct": 83.72,
+          "wPct": 17.34,
+          "hPct": 22.5,
           "transparencyPct": 60
         }
       ],
@@ -127,15 +127,15 @@
           "mime": "image/png",
           "xPct": 7.97,
           "yPct": 33.93,
-          "wPct": 15.94,
+          "wPct": 15.93,
           "hPct": 32.67,
           "transparencyPct": 60
         },
         {
           "path": "assets/reactions/giga-media2.jpg",
           "mime": "image/jpeg",
-          "xPct": 35.42,
-          "yPct": 80.7,
+          "xPct": 35.27,
+          "yPct": 24.09,
           "wPct": 30.06,
           "hPct": 29.61,
           "transparencyPct": 21
@@ -152,8 +152,8 @@
         {
           "path": "assets/reactions/giga-media4.gif",
           "mime": "image/gif",
-          "xPct": 76.23,
-          "yPct": 78.5,
+          "xPct": 36.2,
+          "yPct": 80.88,
           "wPct": 18.98,
           "hPct": 33.74,
           "transparencyPct": 60
@@ -170,7 +170,7 @@
       "visualDurationMs": 3500,
       "audioDurationMs": 3500,
       "transparencyPct": 60,
-      "mp3VolumePct": 18,
+      "mp3VolumePct": 10,
       "media": [
         {
           "path": "assets/reactions/kys-media1.mp4",
@@ -191,7 +191,7 @@
           "wPct": 9.93,
           "hPct": 13.24,
           "muted": false,
-          "volumePct": 1,
+          "volumePct": 5,
           "transparencyPct": 60
         },
         {
@@ -331,7 +331,7 @@
       "visualDurationMs": 4000,
       "audioDurationMs": 8000,
       "transparencyPct": 60,
-      "mp3VolumePct": 17,
+      "mp3VolumePct": 10,
       "media": [
         {
           "path": "assets/reactions/jade-alert.gif",

@@ -121,7 +121,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 3000,
       "audioDurationMs": 3000,
       "transparencyPct": 60,
-      "mp3VolumePct": 3,
+      "mp3VolumePct": 12,
       "media": [
         {
           "path": "assets/reactions/giga-media1.png",

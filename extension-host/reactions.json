@@ -33,6 +33,47 @@
   },
   "reactions": [
     {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "label": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "visualDurationMs": 2800,
+      "audioDurationMs": 2800,
+      "transparencyPct": 60,
+      "mp3VolumePct": 5,
+      "media": [
+        {
+          "path": "assets/reactions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-media1.jpg",
+          "mime": "image/jpeg",
+          "xPct": 35.42,
+          "yPct": 80.96,
+          "wPct": 28.57,
+          "hPct": 31.74,
+          "transparencyPct": 40
+        },
+        {
+          "path": "assets/reactions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-media2.jpg",
+          "mime": "image/jpeg",
+          "xPct": 61.53,
+          "yPct": 42.6,
+          "wPct": 20.53,
+          "hPct": 36.5,
+          "transparencyPct": 40
+        },
+        {
+          "path": "assets/reactions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-media3.webp",
+          "mime": "image/webp",
+          "xPct": 10.94,
+          "yPct": 43.69,
+          "wPct": 20.99,
+          "hPct": 36.32,
+          "transparencyPct": 60
+        }
+      ],
+      "audio": {
+        "path": "assets/reactions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-audio.mp3",
+        "mime": "audio/mpeg"
+      }
+    },
+    {
       "id": "happy",
       "label": "happy",
       "visualDurationMs": 3000,

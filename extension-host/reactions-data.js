@@ -30,7 +30,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "path": "assets/gustavo/dog.gif",
       "mime": "image/gif"
     },
-    "volumePct": 100
+    "volumePct": 50
   },
   "reactions": [
     {

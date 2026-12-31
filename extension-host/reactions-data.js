@@ -39,7 +39,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 2800,
       "audioDurationMs": 2800,
       "transparencyPct": 60,
-      "mp3VolumePct": 20,
+      "mp3VolumePct": 15,
       "media": [
         {
           "path": "assets/reactions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-media1.jpg",
@@ -48,7 +48,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 80.96,
           "wPct": 28.57,
           "hPct": 31.74,
-          "transparencyPct": 40
+          "transparencyPct": 30
         },
         {
           "path": "assets/reactions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-media2.jpg",
@@ -57,7 +57,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 42.6,
           "wPct": 20.53,
           "hPct": 36.5,
-          "transparencyPct": 40
+          "transparencyPct": 25
         },
         {
           "path": "assets/reactions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-media3.webp",
@@ -66,7 +66,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 43.69,
           "wPct": 20.99,
           "hPct": 36.32,
-          "transparencyPct": 60
+          "transparencyPct": 35
         }
       ],
       "audio": {
@@ -80,7 +80,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 3000,
       "audioDurationMs": 3000,
       "transparencyPct": 60,
-      "mp3VolumePct": 10,
+      "mp3VolumePct": 11,
       "media": [
         {
           "path": "assets/reactions/happy-media1.png",
@@ -268,7 +268,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 4000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
-      "mp3VolumePct": 15,
+      "mp3VolumePct": 18,
       "media": [
         {
           "path": "assets/reactions/pantera-media1.gif",
@@ -309,7 +309,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 500,
       "audioDurationMs": 600,
       "transparencyPct": 60,
-      "mp3VolumePct": 35,
+      "mp3VolumePct": 40,
       "media": [
         {
           "path": "assets/reactions/uh-media1.png",

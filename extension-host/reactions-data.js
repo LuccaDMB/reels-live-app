@@ -268,7 +268,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 4000,
       "audioDurationMs": 5000,
       "transparencyPct": 60,
-      "mp3VolumePct": 18,
+      "mp3VolumePct": 25,
       "media": [
         {
           "path": "assets/reactions/pantera-media1.gif",

@@ -39,7 +39,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 2800,
       "audioDurationMs": 2800,
       "transparencyPct": 60,
-      "mp3VolumePct": 15,
+      "mp3VolumePct": 18,
       "media": [
         {
           "path": "assets/reactions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-media1.jpg",
@@ -121,7 +121,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 3000,
       "audioDurationMs": 3000,
       "transparencyPct": 60,
-      "mp3VolumePct": 12,
+      "mp3VolumePct": 20,
       "media": [
         {
           "path": "assets/reactions/giga-media1.png",
@@ -332,7 +332,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 4000,
       "audioDurationMs": 8000,
       "transparencyPct": 60,
-      "mp3VolumePct": 10,
+      "mp3VolumePct": 23,
       "media": [
         {
           "path": "assets/reactions/jade-alert.gif",

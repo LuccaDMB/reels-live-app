@@ -218,7 +218,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
       "visualDurationMs": 4000,
       "audioDurationMs": 4000,
       "transparencyPct": 60,
-      "mp3VolumePct": 15,
+      "mp3VolumePct": 25,
       "media": [
         {
           "path": "assets/reactions/cyka-blyat-media1.gif",
@@ -236,7 +236,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 46.29,
           "wPct": 18.64,
           "hPct": 50,
-          "transparencyPct": 10
+          "transparencyPct": 5
         },
         {
           "path": "assets/reactions/cyka-blyat-media3.gif",
@@ -254,7 +254,7 @@ globalThis.REELS_REACTIONS_CONFIG = {
           "yPct": 45.77,
           "wPct": 18.64,
           "hPct": 50,
-          "transparencyPct": 10
+          "transparencyPct": 5
         }
       ],
       "audio": {
